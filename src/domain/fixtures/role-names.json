@@ -1,0 +1,10 @@
+{
+  "SHOP": "Shop",
+  "PICKUP": "Nhân viên lấy hàng",
+  "WAREHOUSE": "Nhân viên kho",
+  "DISPATCH": "Điều phối",
+  "SHIPPER": "Shipper",
+  "ACCOUNTANT": "Kế toán",
+  "MANAGER": "Quản lý",
+  "ADMIN": "Quản trị viên"
+}
