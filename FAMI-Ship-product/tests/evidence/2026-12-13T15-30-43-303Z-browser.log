@@ -1,0 +1,18 @@
+PASS Public tracking requires matching phone
+PASS Failed public lookup clears previously displayed result
+PASS U006 renders overview
+PASS U006 renders deliveries
+PASS U006 renders returns
+PASS U006 renders incidents
+PASS U005 renders warehouse
+PASS U005 renders inventory
+PASS U007 renders deliveries
+PASS U010 renders returns
+PASS U010 renders incidents
+PASS U001 renders shipments
+PASS U001 renders returns
+PASS Warehouse handover then shipper completion persists outbox
+PASS Failed storage write does not commit an in-memory cancellation
+PASS Only Manager can confirm a suspected lost parcel in the UI
+PASS Mobile delivery page has no document overflow
+Browser: 17 checks passed

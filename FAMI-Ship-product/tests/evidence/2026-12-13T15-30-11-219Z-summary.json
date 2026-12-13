@@ -1,0 +1,20 @@
+{
+  "at": "2026-12-13T15:30:11.219Z",
+  "results": [
+    {
+      "suite": "logic",
+      "status": "PASS",
+      "exitCode": 0,
+      "log": "2026-12-13T15-30-11-219Z-logic.log"
+    },
+    {
+      "suite": "browser",
+      "status": "FAIL",
+      "exitCode": 1,
+      "log": "2026-12-13T15-30-11-219Z-browser.log"
+    }
+  ],
+  "limitations": [
+    "Backend HTTP, PostgreSQL migration, actual Hiếu/Hùng services and concurrent database writes are not covered by this browser-only repository."
+  ]
+}
