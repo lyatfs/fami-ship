@@ -1,7 +1,7 @@
 import { dashboardData } from './dashboard.js';
 import { serializeCSV } from './csv.js';
 import { ROLE_NAMES } from './data.js';
-import { loadState, saveState, resetState, perform, PAGE_ACCESS, canView, visibleShipments, visibleParcels, visibleByParcel, inScope, shipmentStatus, settlementTotals, blockingIncident, money, date, label } from './core.js';
+import { attemptsForParcel, canViewReturn, cashBalanceRemaining, deliveryBlock, incidentTransitions, MAX_DELIVERY_ATTEMPTS, loadState, saveState, resetState, perform, PAGE_ACCESS, canView, visibleShipments, visibleParcels, visibleByParcel, inScope, shipmentStatus, settlementTotals, blockingIncident, money, date, label } from './core.js';
 
 let state = loadState();
 let session = sessionStorage.getItem('fami-ship-user') || sessionStorage.getItem('nelms-user');
@@ -206,18 +206,44 @@ function tripsPage(id) {
 
 function deliveriesPage(id) {
   const rows=state.deliveryTasks.filter(t=>user.role==='SHIPPER'?t.shipperusercode===user.usercode:user.role==='DISPATCH'?user.facilities.includes(parcelOf(t.parcelcode)?.finalfacilitycode):true);
-  const waiting=visibleParcels(state,user).filter(p=>p.parcelstatus==='AT_DESTINATION'&&p.currentfacilitycode===p.finalfacilitycode&&!blockingIncident(state,p.parcelcode)&&!state.deliveryTasks.some(t=>t.parcelcode===p.parcelcode&&['ASSIGNED','IN_PROGRESS'].includes(t.taskstatus))&&!state.returns.some(r=>r.parcelcode===p.parcelcode&&['REQUESTED','APPROVED','IN_TRANSIT','AT_RETURN_FACILITY'].includes(r.returnstatus)));
-  if(id){const t=rows.find(x=>x.deliverytaskcode===id);if(!t)return denied();const p=parcelOf(t.parcelcode),s=shipmentOf(p.shipmentcode);const attempts=state.deliveryAttempts.filter(a=>a.deliverytaskcode===id);
-    const actions=user.role==='SHIPPER'&&t.shipperusercode===user.usercode&&['ASSIGNED','IN_PROGRESS'].includes(t.taskstatus)?btn('Nhập kết quả giao','deliveryResult',id,'primary'):user.role==='DISPATCH'&&['ASSIGNED','IN_PROGRESS'].includes(t.taskstatus)?btn('Đổi Shipper','reassignDelivery',id):'';
-    return head('Nhiệm vụ giao hàng','Mỗi lần giao được lưu riêng và không ghi đè lịch sử.',actions)+`<div class="detail-header"><h2 class="mono">${esc(id)}</h2>${tag(t.taskstatus)}</div><div class="section cols-2">${panel('Thông tin giao',infoGrid([['Kiện',copy(p.parcelcode)],['Vận đơn',link('shipments',p.shipmentcode)],['Người nhận',esc(s.receivername)],['Điện thoại',esc(s.receiverphone)],['Địa chỉ giao',esc(s.deliveryaddress)],['COD cần thu',esc(money(s.codamount))],['Shipper',esc(userName(t.shipperusercode))],['Thời điểm phân công',esc(date(t.assigneddate))]]))}${panel('Lịch sử lần giao',attempts.length?`<div class="stack">${attempts.map(a=>`<div class="queue-row"><div><strong class="mono">${esc(a.deliveryattemptcode)}</strong><small>${esc(date(a.deliverytime))} · ${esc(a.failurereason||a.deliveryproof||'')}</small></div>${tag(a.deliveryresult)}</div>`).join('')}</div>`:empty('Chưa có lần giao','Shipper sẽ ghi nhận kết quả sau khi thực hiện.'))}</div>${p.parcelstatus==='DELIVERY_FAILED'?`<div class="section notice">Kiện đang chờ kho đích kiểm đếm và xác nhận nhận lại. Không thể phân công giao lại trực tiếp.</div>`:''}`;
+  const waiting = visibleParcels(state, user).filter(parcel => !deliveryBlock(state, parcel));
+  if (id) {
+    const t = rows.find(item => item.deliverytaskcode === id);
+    if (!t) return denied();
+    const p = parcelOf(t.parcelcode);
+    const s = shipmentOf(p.shipmentcode);
+    const attempts = attemptsForParcel(state, p.parcelcode);
+    let actions = '';
+    if (user.role === 'SHIPPER' && ['ASSIGNED', 'IN_PROGRESS'].includes(t.taskstatus)) {
+      if (t.taskstatus === 'ASSIGNED') {
+        actions += runBtn('Bắt đầu giao', 'startDelivery', { deliverytaskcode: id });
+      }
+      actions += btn('Nhập kết quả giao', 'deliveryResult', id, 'primary');
+    }
+    if (user.role === 'DISPATCH' && t.taskstatus === 'ASSIGNED') {
+      actions = btn('Đổi Shipper', 'reassignDelivery', id) +
+        runBtn('Thu hồi nhiệm vụ', 'cancelDelivery', { deliverytaskcode: id }, 'danger', 'Thu hồi và đưa kiện về hàng chờ giao?');
+    }
+    const retryLimit = attempts.length >= MAX_DELIVERY_ATTEMPTS && t.taskstatus === 'FAILED'
+      ? `<div class="section notice">Kiện đã đạt giới hạn ${MAX_DELIVERY_ATTEMPTS} lần giao. Điều phối có thể xem xét chuyển hoàn.</div>`
+      : '';
+    return head('Nhiệm vụ giao hàng','Mỗi lần giao được lưu riêng và không ghi đè lịch sử.',actions)+`<div class="detail-header"><h2 class="mono">${esc(id)}</h2>${tag(t.taskstatus)}</div><div class="section cols-2">${panel('Thông tin giao',infoGrid([['Kiện',copy(p.parcelcode)],['Vận đơn',link('shipments',p.shipmentcode)],['Người nhận',esc(s.receivername)],['Điện thoại',esc(s.receiverphone)],['Địa chỉ giao',esc(s.deliveryaddress)],['COD cần thu',esc(money(s.codamount))],['Shipper',esc(userName(t.shipperusercode))],['Thời điểm phân công',esc(date(t.assigneddate))],
+      ['Số lần đã giao', `${attempts.length}/${MAX_DELIVERY_ATTEMPTS}`],
+      ['Kho xác nhận nhận lại', t.returnedtofacilityat
+        ? esc(`${date(t.returnedtofacilityat)} · ${userName(t.returnedtofacilitybyusercode)}`)
+        : 'Chưa xác nhận']]))}${panel('Lịch sử lần giao',attempts.length?`<div class="stack">${attempts.map(a=>`<div class="queue-row"><div><strong class="mono">${esc(a.deliveryattemptcode)}</strong><small>${esc(date(a.deliverytime))} · ${esc(a.failurereason||a.deliveryproof||'')}</small></div>${tag(a.deliveryresult)}</div>`).join('')}</div>`:empty('Chưa có lần giao','Shipper sẽ ghi nhận kết quả sau khi thực hiện.'))}</div>${p.parcelstatus==='DELIVERY_FAILED'?`<div class="section notice">Kiện đang chờ kho đích kiểm đếm và xác nhận nhận lại. Không thể phân công giao lại trực tiếp.</div>`:''}${retryLimit}`;
   }
   return head('Giao hàng','Phân công Shipper, theo dõi nhiệm vụ và từng lần giao.',user.role==='DISPATCH'?btn('Phân công giao','assignDelivery','','primary'):'')+`${user.role==='DISPATCH'&&waiting.length?`<div class="section section-first">${panel('Kiện chờ điều phối',waiting.slice(0,8).map(p=>`<div class="queue-row"><div>${copy(p.parcelcode)}<small>${esc(p.shipmentcode)} · ${esc(facilityName(p.finalfacilitycode))}</small></div>${btn('Phân công','assignDelivery',p.parcelcode,'small')}</div>`).join(''))}</div>`:''}<div class="section"><h2>Nhiệm vụ giao</h2>${table(rows,[{key:'deliverytaskcode',title:'Mã nhiệm vụ',render:t=>link('deliveries',t.deliverytaskcode)},{key:'parcelcode',title:'Kiện',render:t=>copy(t.parcelcode)},{key:'shipperusercode',title:'Shipper',render:t=>esc(userName(t.shipperusercode))},{key:'assigneddate',title:'Ngày phân công',render:t=>esc(date(t.assigneddate))},{key:'taskstatus',title:'Trạng thái',render:t=>tag(t.taskstatus)}],{status:t=>t.taskstatus,search:t=>`${t.deliverytaskcode} ${t.parcelcode} ${t.shipperusercode}`,dateValue:t=>t.assigneddate})}</div>`;
 }
 
 function returnsPage(id) {
-  const rows=state.returns.filter(r=>inScope(state,user,parcelOf(r.parcelcode)));
+  const rows = state.returns.filter(request => canViewReturn(state, user, request));
   if(id){const r=rows.find(x=>x.returnrequestcode===id);if(!r)return denied();const p=parcelOf(r.parcelcode),s=shipmentOf(r.shipmentcode);
-    const actions=user.role==='MANAGER'&&r.returnstatus==='REQUESTED'?`${runBtn('Duyệt hoàn','decideReturn',{returnrequestcode:id,decision:'APPROVED'},'primary',`Duyệt yêu cầu ${id} cho kiện ${r.parcelcode}? Luồng giao chiều đi sẽ dừng.`)}${runBtn('Từ chối','decideReturn',{returnrequestcode:id,decision:'REJECTED'},'danger',`Từ chối yêu cầu hoàn ${id}?`)}`:user.role==='DISPATCH'&&r.returnstatus==='APPROVED'?runBtn('Bắt đầu vận chuyển hoàn','departReturn',{returnrequestcode:id},'primary',`Bắt đầu vận chuyển ngược kiện ${r.parcelcode} theo yêu cầu ${id}?`):user.role==='WAREHOUSE'&&r.returnstatus==='IN_TRANSIT'&&user.facilities.includes(r.returnfacilitycode)?runBtn('Xác nhận nhận hàng hoàn','receiveReturn',{returnrequestcode:id},'primary',`Kho ${facilityName(r.returnfacilitycode)} đã kiểm đếm và nhận kiện ${r.parcelcode}?`):user.role==='WAREHOUSE'&&r.returnstatus==='AT_RETURN_FACILITY'&&user.facilities.includes(r.returnfacilitycode)?btn('Bàn giao hàng hoàn','handoverReturn',id,'primary'):'';
+    let actions=user.role==='MANAGER'&&r.returnstatus==='REQUESTED'?`${runBtn('Duyệt hoàn','decideReturn',{returnrequestcode:id,decision:'APPROVED'},'primary',`Duyệt yêu cầu ${id} cho kiện ${r.parcelcode}? Luồng giao chiều đi sẽ dừng.`)}${runBtn('Từ chối','decideReturn',{returnrequestcode:id,decision:'REJECTED'},'danger',`Từ chối yêu cầu hoàn ${id}?`)}`:user.role==='DISPATCH'&&r.returnstatus==='APPROVED'?runBtn('Bắt đầu vận chuyển hoàn','departReturn',{returnrequestcode:id},'primary',`Bắt đầu vận chuyển ngược kiện ${r.parcelcode} theo yêu cầu ${id}?`):user.role==='WAREHOUSE'&&r.returnstatus==='IN_TRANSIT'&&user.facilities.includes(r.returnfacilitycode)?runBtn('Xác nhận nhận hàng hoàn','receiveReturn',{returnrequestcode:id},'primary',`Kho ${facilityName(r.returnfacilitycode)} đã kiểm đếm và nhận kiện ${r.parcelcode}?`):user.role==='WAREHOUSE'&&r.returnstatus==='AT_RETURN_FACILITY'&&user.facilities.includes(r.returnfacilitycode)?btn('Bàn giao hàng hoàn','handoverReturn',id,'primary'):'';
+    if (user.role === 'MANAGER' && r.returnstatus === 'APPROVED' &&
+        p.currentfacilitycode === p.finalfacilitycode && p.parcelstatus === 'RETURN_APPROVED') {
+      actions += runBtn('Hủy phiếu yêu cầu', 'cancelReturn', { returnrequestcode: id }, 'danger', 'Hủy yêu cầu trước khi kiện rời kho đích?');
+    }
     return head('Chi tiết yêu cầu hoàn','Chỉ hoàn tất khi người nhận xác nhận bàn giao thực tế.',actions)+`<div class="detail-header"><h2 class="mono">${esc(id)}</h2>${tag(r.returnstatus)}</div><div class="section cols-2">${panel('Yêu cầu',infoGrid([['Vận đơn',link('shipments',r.shipmentcode)],['Kiện',copy(r.parcelcode)],['Shop',esc(shopName(s.shopcode))],['Lý do',esc(r.returnreason)],['Kho nhận hoàn',esc(facilityName(r.returnfacilitycode))],['Người nhận',esc(r.returnrecipienttype)],['Địa chỉ',fmt(r.returnaddress)],['Phí hoàn',esc(money(r.returnfee))],['Bên trả phí',esc(label(r.returnfeepayer))]]))}${panel('Xử lý',infoGrid([['Trạng thái kiện',tag(p.parcelstatus)],['Người tạo',esc(userName(r.createdbyusercode))],['Ngày tạo',esc(date(r.createdat))],['Người duyệt',esc(userName(r.approvedbyusercode))],['Ngày duyệt',esc(date(r.approvedat))],['Bàn giao',state.returnHandovers.filter(x=>x.returnrequestcode===id).map(x=>`${tag(x.handoverstatus)} ${esc(date(x.handedoverat))} · ${esc(x.receivedbyname)}`).join('<br>')||'Chưa có']]))}</div><div class="section">${panel('Hành trình kiện',timeline(state.tracking.filter(e=>e.parcelcode===r.parcelcode)))}</div>`;
   }
   return head('Hoàn hàng','Tạo yêu cầu, phê duyệt, vận chuyển ngược và bàn giao thực tế.',user.role==='SHOP'||user.role==='DISPATCH'?btn('Tạo yêu cầu hoàn','createReturn','','primary'):'')+table(rows,[{key:'returnrequestcode',title:'Mã yêu cầu',render:r=>link('returns',r.returnrequestcode)},{key:'parcelcode',title:'Kiện',render:r=>copy(r.parcelcode)},{key:'returnreason',title:'Lý do',render:r=>esc(r.returnreason)},{key:'returnfacilitycode',title:'Kho nhận',render:r=>esc(facilityName(r.returnfacilitycode))},{key:'createdat',title:'Ngày tạo',render:r=>esc(date(r.createdat))},{key:'returnstatus',title:'Trạng thái',render:r=>tag(r.returnstatus)}],{status:r=>r.returnstatus,search:r=>`${r.returnrequestcode} ${r.parcelcode} ${r.shipmentcode} ${r.returnreason}`,dateValue:r=>r.createdat});
@@ -244,7 +270,10 @@ function cashPage(id) {
 function settlementsPage(id) {
   const rows=state.settlements.filter(s=>user.role==='SHOP'?user.shops.includes(s.shopcode):true);
   if(id){const s=rows.find(x=>x.settlementcode===id);if(!s)return denied();const t=settlementTotals(s);
-    const actions=user.role==='ACCOUNTANT'&&s.settlementstatus==='DRAFT'?runBtn('Gửi duyệt','submitSettlement',{settlementcode:id},'primary',`Gửi đợt đối soát ${id} để Quản lý duyệt?`):user.role==='MANAGER'&&s.settlementstatus==='PENDING_APPROVAL'?runBtn('Duyệt đối soát','approveSettlement',{settlementcode:id},'primary',`Duyệt đợt ${id} với số phải trả Shop ${money(t.amountpayable)}?`):user.role==='ACCOUNTANT'&&s.settlementstatus==='APPROVED'?runBtn('Ghi nhận đã quyết toán','markSettlementPaid',{settlementcode:id},'primary',`Ghi nhận quyết toán mô phỏng ${money(t.amountpayable)} cho ${id}?`):['SHOP','ACCOUNTANT'].includes(user.role)&&['DRAFT','PENDING_APPROVAL','APPROVED'].includes(s.settlementstatus)?btn('Báo tranh chấp','disputeSettlement',id):'';
+    let actions=user.role==='ACCOUNTANT'&&s.settlementstatus==='DRAFT'?runBtn('Gửi duyệt','submitSettlement',{settlementcode:id},'primary',`Gửi đợt đối soát ${id} để Quản lý duyệt?`):user.role==='MANAGER'&&s.settlementstatus==='PENDING_APPROVAL'?runBtn('Duyệt đối soát','approveSettlement',{settlementcode:id},'primary',`Duyệt đợt ${id} với số phải trả Shop ${money(t.amountpayable)}?`):user.role==='ACCOUNTANT'&&s.settlementstatus==='APPROVED'?runBtn('Ghi nhận đã quyết toán','markSettlementPaid',{settlementcode:id},'primary',`Ghi nhận quyết toán mô phỏng ${money(t.amountpayable)} cho ${id}?`):'';
+    if (['SHOP', 'ACCOUNTANT'].includes(user.role) && ['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(s.settlementstatus)) {
+      actions += btn('Báo tranh chấp', 'disputeSettlement', id);
+    }
     return head('Chi tiết đối soát','COD, phí Shop chịu và số tiền ròng theo từng vận đơn.',actions)+`<div class="detail-header"><h2 class="mono">${esc(id)}</h2>${tag(s.settlementstatus)}</div><div class="detail-sub"><span>${esc(shopName(s.shopcode))}</span><span>Kỳ ${esc(s.settlementperiod)}</span><span>Người duyệt: ${esc(userName(s.approvedbyusercode))}</span></div><div class="section summary-strip">${[['Tổng COD',t.totalcod],['Khấu trừ',t.feesdeductions],['Phải trả Shop',t.amountpayable],['Shop còn phải trả',t.shopreceivable]].map(([k,v])=>`<div class="summary-item"><small>${esc(k)}</small><strong>${esc(money(v))}</strong></div>`).join('')}</div><div class="section">${panel('Chi tiết vận đơn',`<div class="table-wrap"><table class="data-table"><thead><tr><th class="cell-code">Vận đơn</th><th class="cell-number">COD</th><th class="cell-number">Phí vận chuyển</th><th class="cell-number">Phí hoàn</th><th class="cell-number">Khác</th></tr></thead><tbody>${s.details.map(d=>`<tr><td class="cell-code" data-label="Vận đơn">${link('shipments',d.shipmentcode)}</td><td class="cell-number" data-label="COD">${esc(money(d.codincludedamount))}</td><td class="cell-number" data-label="Phí vận chuyển">${esc(money(d.shippingfeededuction))}</td><td class="cell-number" data-label="Phí hoàn">${esc(money(d.returnfeededuction))}</td><td class="cell-number" data-label="Khác">${esc(money(d.otherdeduction))}</td></tr>`).join('')}</tbody></table></div>`,'')}</div>${s.disputereason?`<div class="section notice">Lý do tranh chấp: ${esc(s.disputereason)}</div>`:''}`;
   }
   return head('Đối soát Shop','Lập đợt, duyệt và ghi nhận quyết toán mô phỏng.',user.role==='ACCOUNTANT'?btn('Tạo đợt đối soát','createSettlement','','primary'):'')+table(rows,[{key:'settlementcode',title:'Mã đợt',render:s=>link('settlements',s.settlementcode)},{key:'shopcode',title:'Shop',render:s=>esc(shopName(s.shopcode))},{key:'settlementperiod',title:'Kỳ',render:s=>esc(s.settlementperiod)},{key:'totalcod',title:'Tổng COD',render:s=>esc(money(settlementTotals(s).totalcod))},{key:'feesdeductions',title:'Khấu trừ',render:s=>esc(money(settlementTotals(s).feesdeductions))},{key:'amountpayable',title:'Phải trả Shop',render:s=>esc(money(settlementTotals(s).amountpayable))},{key:'settlementstatus',title:'Trạng thái',render:s=>tag(s.settlementstatus)}],{status:s=>s.settlementstatus,search:s=>`${s.settlementcode} ${s.shopcode} ${s.settlementperiod}`});
@@ -252,11 +281,17 @@ function settlementsPage(id) {
 
 function reportsPage() {
   const shipments=visibleShipments(state,user), parcels=visibleParcels(state,user), codes=new Set(shipments.map(s=>s.shipmentcode));
-  const cod=state.codTransactions.filter(c=>codes.has(c.shipmentcode)); const cash=state.cashHandovers.filter(h=>h.details.some(d=>cod.some(c=>c.codtransactioncode===d.codtransactioncode)));
+  const cod=state.codTransactions.filter(c=>codes.has(c.shipmentcode)); const codCodes = new Set(cod.map(item => item.codtransactioncode));
+  const cash = state.cashHandovers.filter(handover =>
+    handover.confirmedbyusercode && handover.details.some(detail => codCodes.has(detail.codtransactioncode)),
+  );
+  const submitted = cash.flatMap(handover => handover.details)
+    .filter(detail => codCodes.has(detail.codtransactioncode))
+    .reduce((total, detail) => total + Number(detail.allocatedamount), 0);
   const delivered=shipments.filter(s=>shipmentStatus(state,s.shipmentcode)==='DELIVERED').length;
   const returned=parcels.filter(p=>p.parcelstatus==='RETURNED').length;
   const inventory=parcels.filter(p=>['AT_SOURCE_FACILITY','AT_TRANSIT_FACILITY','AT_DESTINATION','AT_RETURN_FACILITY'].includes(p.parcelstatus)).length;
-  return head('Báo cáo quản lý','Số liệu mô phỏng theo phạm vi tài khoản; công thức tỷ lệ giao cần nhóm nghiệp vụ chốt.')+`<div class="notice">Chưa công bố tỷ lệ giao thành công vì tài liệu chưa chốt tử số, mẫu số và kỳ tính. Các số đếm dưới đây là trực tiếp từ dữ liệu mẫu.</div><div class="section summary-strip">${[['Vận đơn',shipments.length,'Đơn trong phạm vi'],['Đã giao đủ kiện',delivered,'Theo trạng thái tổng hợp'],['Kiện đã hoàn',returned,'Đã bàn giao hoàn'],['Kiện trong kho',inventory,'Trạng thái đang ở kho']].map(([k,v,h])=>`<div class="summary-item"><small>${esc(k)}</small><strong>${v}</strong><p>${esc(h)}</p></div>`).join('')}</div><div class="section cols-2">${panel('COD & nộp tiền',infoGrid([['COD đã thu',esc(money(cod.reduce((n,c)=>n+Number(c.amountcollected),0)))],['Tiền đã nộp',esc(money(cash.reduce((n,h)=>n+Number(h.amountsubmitted),0)))],['Lần nộp đã xác nhận',String(cash.filter(h=>h.handoverstatus==='CONFIRMED').length)]]))}${panel('Đối soát',infoGrid([['Số đợt',String(state.settlements.filter(s=>user.role!=='SHOP'||user.shops.includes(s.shopcode)).length)],['Đã duyệt',String(state.settlements.filter(s=>(user.role!=='SHOP'||user.shops.includes(s.shopcode))&&s.settlementstatus==='APPROVED').length)],['Đã quyết toán',esc(money(state.settlements.filter(s=>(user.role!=='SHOP'||user.shops.includes(s.shopcode))).reduce((n,s)=>n+Number(s.amountpaid||0),0)))]]))}</div><div class="section">${panel('Phân bố trạng thái kiện',`<div class="stack">${Object.entries(parcels.reduce((m,p)=>(m[p.parcelstatus]=(m[p.parcelstatus]||0)+1,m),{})).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="queue-row">${tag(k)}<strong>${v} kiện</strong></div>`).join('')}</div>`)}</div>`;
+  return head('Báo cáo quản lý','Số liệu mô phỏng theo phạm vi tài khoản; công thức tỷ lệ giao cần nhóm nghiệp vụ chốt.')+`<div class="notice">Chưa công bố tỷ lệ giao thành công vì tài liệu chưa chốt tử số, mẫu số và kỳ tính. Các số đếm dưới đây là trực tiếp từ dữ liệu mẫu.</div><div class="section summary-strip">${[['Vận đơn',shipments.length,'Đơn trong phạm vi'],['Đã giao đủ kiện',delivered,'Theo trạng thái tổng hợp'],['Kiện đã hoàn',returned,'Đã bàn giao hoàn'],['Kiện trong kho',inventory,'Trạng thái đang ở kho']].map(([k,v,h])=>`<div class="summary-item"><small>${esc(k)}</small><strong>${v}</strong><p>${esc(h)}</p></div>`).join('')}</div><div class="section cols-2">${panel('COD & nộp tiền',infoGrid([['COD đã thu',esc(money(cod.reduce((n,c)=>n+Number(c.amountcollected),0)))],['COD đã xác nhận nộp',esc(money(submitted))],['Lần nộp đã xác nhận',String(cash.length)]]))}${panel('Đối soát',infoGrid([['Số đợt',String(state.settlements.filter(s=>user.role!=='SHOP'||user.shops.includes(s.shopcode)).length)],['Đã duyệt',String(state.settlements.filter(s=>(user.role!=='SHOP'||user.shops.includes(s.shopcode))&&s.settlementstatus==='APPROVED').length)],['Đã quyết toán',esc(money(state.settlements.filter(s=>(user.role!=='SHOP'||user.shops.includes(s.shopcode))).reduce((n,s)=>n+Number(s.amountpaid||0),0)))]]))}</div><div class="section">${panel('Phân bố trạng thái kiện',`<div class="stack">${Object.entries(parcels.reduce((m,p)=>(m[p.parcelstatus]=(m[p.parcelstatus]||0)+1,m),{})).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="queue-row">${tag(k)}<strong>${v} kiện</strong></div>`).join('')}</div>`)}</div>`;
 }
 
 function usersPage() {
@@ -298,14 +333,68 @@ function modalSpec(type,id) {
     case 'sortParcel': title=`Phân loại kiện ${id}`;payload={parcelcode:id};fields=field('finalfacilitycode','Kho đích cuối',p?.finalfacilitycode,{options:facilityOptions(),required:true});break;
     case 'createTrip': title='Tạo chuyến vận tải';fields=field('routecode','Tuyến','RT004',{options:state.routes.map(r=>[r.routecode,`${r.routecode} · ${facilityName(r.sourcefacilitycode)} → ${facilityName(r.destinationfacilitycode)}`]),required:true})+field('vehiclecode','Phương tiện','XE003',{options:state.vehicles.map(v=>[v.vehiclecode,`${v.vehiclecode} · ${v.vehicletype}`]),required:true})+field('scheduleddeparture','Dự kiến đi','',{type:'datetime-local'})+field('scheduledarrival','Dự kiến đến','',{type:'datetime-local'});break;
     case 'addTripParcel': title=`Gán kiện vào ${id}`;payload={tripcode:id};fields=field('parcelcode','Kiện','',{options:parcelOptions(visibleParcels(state,user).filter(x=>['AT_SOURCE_FACILITY','AT_TRANSIT_FACILITY','RETURN_APPROVED'].includes(x.parcelstatus))),required:true});break;
-    case 'assignDelivery': title='Phân công giao hàng';payload=id?{parcelcode:id}:{};if(!id)fields+=field('parcelcode','Kiện','',{options:parcelOptions(visibleParcels(state,user).filter(x=>x.parcelstatus==='AT_DESTINATION'&&!state.returns.some(r=>r.parcelcode===x.parcelcode&&!['REJECTED','CANCELLED'].includes(r.returnstatus)))),required:true});fields+=field('shipperusercode','Shipper','U007',{options:shipperOptions(),required:true});break;
+    case 'assignDelivery': {
+      title = 'Phân công giao hàng';
+      payload = id ? { parcelcode: id } : {};
+      if (!id) {
+        const eligible = visibleParcels(state, user).filter(parcel => !deliveryBlock(state, parcel));
+        fields += field('parcelcode', 'Kiện', '', { options: parcelOptions(eligible), required: true });
+      }
+      fields += field('shipperusercode', 'Shipper', 'U007', { options: shipperOptions(), required: true });
+      break;
+    }
     case 'reassignDelivery': title=`Đổi Shipper cho ${id}`;payload={deliverytaskcode:id};fields=field('shipperusercode','Shipper mới','U007',{options:shipperOptions(),required:true});break;
     case 'deliveryResult': {const t=find(state.deliveryTasks,'deliverytaskcode',id),sh=shipmentOf(parcelOf(t.parcelcode).shipmentcode);const collected=state.deliveryAttempts.filter(a=>a.deliveryresult==='SUCCESS'&&state.deliveryTasks.some(x=>x.deliverytaskcode===a.deliverytaskcode&&state.parcels.some(p=>p.parcelcode===x.parcelcode&&p.shipmentcode===sh.shipmentcode))).reduce((n,a)=>n+Number(a.amountcollected),0);title=`Kết quả giao ${id}`;payload={deliverytaskcode:id};fields=field('deliveryresult','Kết quả','SUCCESS',{options:[['SUCCESS','Giao thành công'],['FAILED','Giao thất bại']],required:true})+field('deliveryproof','Bằng chứng giao','',{help:'Mô tả biên nhận hoặc bằng chứng mô phỏng.'})+field('failurereason','Lý do thất bại','',{type:'textarea',full:true})+field('amountcollected','Tiền thực thu (₫)',Math.max(0,Number(sh.codamount)-collected),{type:'number',min:0,required:true,help:'Phần COD còn lại của vận đơn; có thể phân bổ theo từng kiện.'})+field('collectionmethod','Phương thức','CASH',{options:[['CASH','Tiền mặt'],['TRANSFER','Chuyển khoản (mô phỏng)']]})+field('note','Ghi chú','',{type:'textarea',full:true});break;}
     case 'createReturn': title='Tạo yêu cầu hoàn';fields=field('parcelcode','Kiện','',{options:parcelOptions(visibleParcels(state,user).filter(x=>x.parcelstatus==='AT_DESTINATION'&&!state.returns.some(r=>r.parcelcode===x.parcelcode&&!['REJECTED','CANCELLED'].includes(r.returnstatus)))),required:true})+field('returnreason','Lý do hoàn','',{type:'textarea',full:true,required:true})+field('returnfacilitycode','Kho nhận hoàn','HN01',{options:facilityOptions(),required:true})+field('returnaddress','Địa chỉ nhận lại','',{required:true,full:true})+field('returnfee','Phí hoàn (₫)','',{type:'number',min:0,help:'Chỉ nhập nếu khoản phí đã được thống nhất cho dữ liệu demo.'})+field('returnfeepayer','Bên trả phí hoàn','SHOP',{options:[['SHOP','Shop'],['RECEIVER','Người nhận']]});break;
     case 'handoverReturn': title=`Bàn giao hàng hoàn ${id}`;payload={returnrequestcode:id};fields=field('handoverstatus','Kết quả','CONFIRMED',{options:[['CONFIRMED','Đã bàn giao thực tế'],['REJECTED','Bị từ chối']]})+field('receivedbyname','Tên người nhận','',{required:true})+field('receivedbyphone','Số điện thoại người nhận','')+field('handoverproof','Bằng chứng/biên nhận','',{type:'textarea',full:true});break;
     case 'createIncident': title='Báo sự cố';fields=field('parcelcode','Kiện','',{options:parcelOptions(visibleParcels(state,user)),required:true})+field('incidenttype','Loại sự cố','',{options:[['Hư hỏng','Hư hỏng'],['Mất kiện','Mất kiện'],['Sai tuyến','Sai tuyến'],['Chậm giao','Chậm giao'],['Khác','Khác']],required:true})+field('description','Mô tả','',{type:'textarea',full:true,required:true})+field('blocksflow','Chặn luồng vận hành','false',{options:[['false','Không'],['true','Có']]});break;
-    case 'updateIncident': title=`Xử lý sự cố ${id}`;payload={incidentcode:id};fields=field('incidentstatus','Trạng thái',find(state.incidents,'incidentcode',id)?.incidentstatus,{options:['OPEN','IN_PROGRESS','RESOLVED','CLOSED'].map(x=>[x,label(x)]),required:true})+field('resolution','Kết quả xử lý','',{type:'textarea',full:true});break;
-    case 'createCash': title='Tạo lần nộp COD';fields=field('codtransactioncode','Giao dịch COD','',{options:state.codTransactions.filter(c=>c.shipperusercode===user.usercode).map(c=>[c.codtransactioncode,`${c.codtransactioncode} · ${money(c.amountcollected)}`]),required:true})+field('amountsubmitted','Số thực nộp (₫)','',{type:'number',min:1,required:true});break;
+    case 'updateIncident': {
+      const incident = find(state.incidents, 'incidentcode', id);
+      title = `Xử lý sự cố ${id}`;
+      payload = { incidentcode: id };
+      fields = field('incidentstatus', 'Trạng thái', incident.incidentstatus, {
+        options: incidentTransitions[incident.incidentstatus].map(status => [status, label(status)]),
+        required: true,
+      });
+      if (['OPEN', 'IN_PROGRESS'].includes(incident.incidentstatus)) {
+        const handlers = state.users.filter(u => u.accountstatus === 'ACTIVE' &&
+          ['WAREHOUSE', 'DISPATCH', 'MANAGER'].includes(u.role) &&
+          inScope(state, u, parcelOf(incident.parcelcode)),
+        );
+        fields += field('assignedusercode', 'Người xử lý', incident.assignedusercode || '', {
+          options: [['', 'Giữ người hiện tại'], ...handlers.map(u => [u.usercode, u.fullname])],
+        });
+      }
+      fields += field('resolution', 'Kết quả xử lý', incident.resolution, { type: 'textarea', full: true });
+      if (user.role === 'MANAGER' && incident.incidenttype === 'Mất kiện' && incident.incidentstatus === 'IN_PROGRESS') {
+        fields += field('confirmlost', 'Xác nhận thất lạc', 'false', {
+          options: [['false', 'Chưa xác nhận'], ['true', 'Xác nhận mất kiện']],
+        });
+      }
+      break;
+    }
+    case 'createCash': {
+      title = 'Tạo lần nộp COD';
+      payload = { requestkey: crypto.getRandomValues(new Uint32Array(4)).join('-') };
+      const balances = state.codTransactions
+        .filter(cod => cod.shipperusercode === user.usercode)
+        .map(cod => [cod, cashBalanceRemaining(state, cod)])
+        .filter(([, balance]) => balance > 0);
+      const choices = balances.map(([cod, balance]) =>
+        `<label class="cod-option"><input type="checkbox" name="codtransactioncodes"
+          value="${attr(cod.codtransactioncode)}"> ${esc(cod.codtransactioncode)}
+          · ${esc(cod.shipmentcode)} · ${esc(money(balance))}</label>`,
+      ).join('');
+      fields = `<fieldset class="field full cod-options">
+        <legend>Giao dịch COD còn phải nộp</legend>
+        ${choices || '<p>Không có giao dịch còn phải nộp.</p>'}
+        <small>Phiếu phân bổ theo thứ tự giao dịch hiển thị.</small>
+      </fieldset>`;
+      fields += field('amountsubmitted', 'Số thực nộp (₫)', '', {
+        type: 'number', min: 1, step: 1, required: true,
+      });
+      break;
+    }
     case 'createSettlement': title='Tạo đợt đối soát';fields=field('shopcode','Shop','',{options:shopOptions(),required:true})+field('settlementperiod','Kỳ đối soát','12/2026',{required:true})+field('shipmentcodes','Mã vận đơn','',{type:'textarea',full:true,required:true,help:'Nhập các mã vận đơn cùng Shop, cách nhau bằng dấu phẩy. Mỗi đơn chưa thuộc đợt đã chốt.'})+`<div class="field full"><div class="hint">Phí vận chuyển và phí hoàn lấy từ dữ liệu mẫu đã có; không tự tính công thức cước chưa chốt.</div></div>`;break;
     case 'disputeSettlement': title=`Báo tranh chấp ${id}`;payload={settlementcode:id};fields=field('reason','Lý do tranh chấp','',{type:'textarea',full:true,required:true});break;
     case 'createUser': title='Tạo tài khoản demo';fields=field('username','Tên đăng nhập','',{required:true})+field('fullname','Họ tên','',{required:true})+field('role','Nhóm người dùng','SHOP',{options:Object.entries(ROLE_NAMES),required:true});break;
@@ -361,7 +450,16 @@ document.addEventListener('submit',e=>{
   if(form.matches('[data-dashboard-filter]')){e.preventDefault();const values=Object.fromEntries(new FormData(form));if(values.from&&values.to&&values.from>values.to){toast('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.',true);return}dashboardFilters={from:'',to:'',shop:'',facility:'',status:'',...values};dashboardExpanded=false;dashboardUpdated=new Date();render();return}
   if(form.matches('[data-filter]')){e.preventDefault();const data=Object.fromEntries(new FormData(form));if(data.from&&data.to&&data.from>data.to){toast('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.',true);return}Object.assign(ui,{query:String(data.query||'').trim(),status:String(data.status||''),from:String(data.from||''),to:String(data.to||''),pageNo:1,savedView:'',selected:new Set()});render();return}
   if(form.matches('[data-save-filter]')){e.preventDefault();const name=String(new FormData(form).get('name')||'').trim();const prefs=listPrefs();if(!name||name.length>40||prefs.views.some(v=>v.name===name)){form.querySelector('.form-error').textContent='Nhập tên riêng, tối đa 40 ký tự, chưa trùng bộ lọc đã lưu.';return}prefs.views.push({name,query:ui.query,status:ui.status,from:ui.from,to:ui.to,view:ui.view});try{saveListPrefs(prefs);ui.savedView=name;dialog.close();render();toast('Đã lưu bộ lọc.')}catch{form.querySelector('.form-error').textContent='Trình duyệt không cho lưu bộ lọc.'}return}
-  if(form.id==='modal-form'){e.preventDefault();const data=Object.fromEntries(new FormData(form));execute(dialog.dataset.action,{...JSON.parse(dialog.dataset.payload||'{}'),...data});return}
+  if (form.id === 'modal-form') {
+    e.preventDefault();
+    const fields = new FormData(form);
+    const data = Object.fromEntries(fields);
+    if (dialog.dataset.action === 'createCash') {
+      data.codtransactioncodes = fields.getAll('codtransactioncodes');
+    }
+    execute(dialog.dataset.action, { ...JSON.parse(dialog.dataset.payload || '{}'), ...data });
+    return;
+  }
 });
 document.addEventListener('click',async e=>{
   const target=e.target.closest('[data-modal],[data-run],[data-close],[data-logout],[data-copy],[data-sort],[data-page],[data-toggle-menu]');if(!target)return;

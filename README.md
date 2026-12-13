@@ -60,3 +60,10 @@ Kiểm thử dashboard: số liệu seed, đơn nhiều kiện, giờ Việt Nam
 - Biểu mẫu chia 2 cột đều nhau, chuyển 1 cột dưới 600 px. Nhãn liên kết với ô nhập. Hộp thoại dài cuộn phần nội dung, giữ nút thao tác nhìn thấy; nút trên mobile cao tối thiểu 44 px.
 
 Đã kiểm tra trong trình duyệt ngày 08/12/2026: các phân hệ nghiệp vụ và trang chi tiết ở 1366 px, danh sách và trang đại diện ở 375 px, cấu hình ở 768/1920 px, biểu mẫu tạo vận đơn trên desktop/mobile, tra cứu công khai và tác vụ Shipper. Không ghi nhận tràn ngang toàn trang hoặc lỗi JavaScript trong các lượt kiểm tra này. Việc kiểm tra không thay thế kiểm thử mọi dữ liệu thực tế và thiết bị.
+
+## Luồng giao hàng và COD
+
+- Điều phối phân công và thu hồi nhiệm vụ chưa bắt đầu. Shipper có thể bắt đầu giao và xem các lần giao của kiện. Kho nhận lại qua phiếu tiếp nhận và nhiệm vụ cũ lưu người, thời điểm xác nhận. Demo giới hạn ba lần giao mỗi kiện.
+- Quản lý có thể hủy hoàn đã duyệt trước khi kiện rời kho đích. Kho nhận hoàn xem được yêu cầu đang chuyển đến kho mình. Chỉ bàn giao đã xác nhận mới hoàn tất yêu cầu.
+- Demo ghi sự kiện giao đủ và xử lý COD trong trình duyệt. Shipper được chọn nhiều giao dịch còn dư cho một phiếu nộp; phân bổ theo thứ tự hiển thị. Báo cáo cộng số phân bổ đã được Kế toán xác nhận trong phạm vi.
+- Chạy kiểm thử hồi quy bằng `node tests.mjs`, `node dashboard-tests.mjs` và `node delivery-tests.mjs`. Ứng dụng vẫn chạy trực tiếp từ `dist/` qua máy chủ tĩnh.
