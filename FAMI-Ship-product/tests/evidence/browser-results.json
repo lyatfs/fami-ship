@@ -1,0 +1,74 @@
+{
+  "at": "2026-12-13T15:30:45.635Z",
+  "results": [
+    {
+      "name": "Public tracking requires matching phone",
+      "status": "PASS"
+    },
+    {
+      "name": "Failed public lookup clears previously displayed result",
+      "status": "PASS"
+    },
+    {
+      "name": "U006 renders overview",
+      "status": "PASS"
+    },
+    {
+      "name": "U006 renders deliveries",
+      "status": "PASS"
+    },
+    {
+      "name": "U006 renders returns",
+      "status": "PASS"
+    },
+    {
+      "name": "U006 renders incidents",
+      "status": "PASS"
+    },
+    {
+      "name": "U005 renders warehouse",
+      "status": "PASS"
+    },
+    {
+      "name": "U005 renders inventory",
+      "status": "PASS"
+    },
+    {
+      "name": "U007 renders deliveries",
+      "status": "PASS"
+    },
+    {
+      "name": "U010 renders returns",
+      "status": "PASS"
+    },
+    {
+      "name": "U010 renders incidents",
+      "status": "PASS"
+    },
+    {
+      "name": "U001 renders shipments",
+      "status": "PASS"
+    },
+    {
+      "name": "U001 renders returns",
+      "status": "PASS"
+    },
+    {
+      "name": "Warehouse handover then shipper completion persists outbox",
+      "status": "PASS"
+    },
+    {
+      "name": "Failed storage write does not commit an in-memory cancellation",
+      "status": "PASS"
+    },
+    {
+      "name": "Only Manager can confirm a suspected lost parcel in the UI",
+      "status": "PASS"
+    },
+    {
+      "name": "Mobile delivery page has no document overflow",
+      "status": "PASS"
+    }
+  ],
+  "errors": []
+}

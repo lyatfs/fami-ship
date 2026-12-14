@@ -1,0 +1,26 @@
+PASS Public tracking requires matching phone
+PASS Failed public lookup clears previously displayed result
+PASS U006 renders overview
+PASS U006 renders deliveries
+PASS U006 renders returns
+PASS U006 renders incidents
+PASS U005 renders warehouse
+PASS U005 renders inventory
+PASS U007 renders deliveries
+PASS U010 renders returns
+PASS U010 renders incidents
+PASS U001 renders shipments
+PASS U001 renders returns
+PASS Warehouse handover then shipper completion persists outbox
+PASS Failed storage write does not commit an in-memory cancellation
+file:///D:/fami-ship/FAMI-Ship-product/tests/browser-smoke.mjs:40
+  const until=async expression=>{for(let n=0;n<100;n++){if(await evaluate(expression))return;await sleep(30);}throw new Error('UI timeout: '+expression);};
+                                                                                                                    ^
+
+Error: UI timeout: !document.querySelector('#modal').open
+    at until (file:///D:/fami-ship/FAMI-Ship-product/tests/browser-smoke.mjs:40:117)
+    at async file:///D:/fami-ship/FAMI-Ship-product/tests/browser-smoke.mjs:85:5
+    at async check (file:///D:/fami-ship/FAMI-Ship-product/tests/browser-smoke.mjs:46:32)
+    at async file:///D:/fami-ship/FAMI-Ship-product/tests/browser-smoke.mjs:80:3
+
+Node.js v24.15.0

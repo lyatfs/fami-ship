@@ -1,0 +1,204 @@
+TAP version 13
+# Dashboard checks passed: totals, multi-parcel orders, date/Shop/warehouse/status filters, cash allocations, all roles, empty states.
+# Subtest: dashboard-tests.mjs
+ok 1 - dashboard-tests.mjs
+  ---
+  duration_ms: 110.5831
+  type: 'test'
+  ...
+# FAMI Ship core flow checks passed
+# Subtest: tests.mjs
+ok 2 - tests.mjs
+  ---
+  duration_ms: 125.6601
+  type: 'test'
+  ...
+# Subtest: assignment requires confirmed destination receipt and matching shipper
+ok 3 - assignment requires confirmed destination receipt and matching shipper
+  ---
+  duration_ms: 11.1582
+  type: 'test'
+  ...
+# Subtest: handover is warehouse owned; wrong actor and wrong shipper are rejected
+ok 4 - handover is warehouse owned; wrong actor and wrong shipper are rejected
+  ---
+  duration_ms: 5.9581
+  type: 'test'
+  ...
+# Subtest: successful COD delivery writes attempt, tracking and one outbox event, not COD transaction
+ok 5 - successful COD delivery writes attempt, tracking and one outbox event, not COD transaction
+  ---
+  duration_ms: 6.592
+  type: 'test'
+  ...
+# Subtest: COD zero still emits completion with no collection evidence
+ok 6 - COD zero still emits completion with no collection evidence
+  ---
+  duration_ms: 3.2296
+  type: 'test'
+  ...
+# Subtest: invalid success, amount, and collection fields reject without mutating input
+ok 7 - invalid success, amount, and collection fields reject without mutating input
+  ---
+  duration_ms: 5.8084
+  type: 'test'
+  ...
+# Subtest: partial collection on failed delivery is retained, without completion event or retry assignment
+ok 8 - partial collection on failed delivery is retained, without completion event or retry assignment
+  ---
+  duration_ms: 3.8549
+  type: 'test'
+  ...
+# Subtest: two-parcel shipment waits for last parcel and identifies actual collection attempt
+ok 9 - two-parcel shipment waits for last parcel and identifies actual collection attempt
+  ---
+  duration_ms: 3.6537
+  type: 'test'
+  ...
+# Subtest: idempotent assignment and result retries return prior state, while conflicting key is rejected
+ok 10 - idempotent assignment and result retries return prior state, while conflicting key is rejected
+  ---
+  duration_ms: 4.7872
+  type: 'test'
+  ...
+# Subtest: a different actor cannot reuse a successful idempotency key
+ok 11 - a different actor cannot reuse a successful idempotency key
+  ---
+  duration_ms: 1.1661
+  type: 'test'
+  ...
+# Subtest: collection and delivery times must be real timestamps
+ok 12 - collection and delivery times must be real timestamps
+  ---
+  duration_ms: 2.6163
+  type: 'test'
+  ...
+# Subtest: retry limit blocks a fourth assignment after three failed attempts
+ok 13 - retry limit blocks a fourth assignment after three failed attempts
+  ---
+  duration_ms: 7.4578
+  type: 'test'
+  ...
+# Subtest: cancel and reassign preserve task history and reject changes after handover
+ok 14 - cancel and reassign preserve task history and reject changes after handover
+  ---
+  duration_ms: 5.6589
+  type: 'test'
+  ...
+# Subtest: blocking incident and approved return prevent assignment; nonblocking incident does not
+ok 15 - blocking incident and approved return prevent assignment; nonblocking incident does not
+  ---
+  duration_ms: 1.7455
+  type: 'test'
+  ...
+# Subtest: multi-parcel collections may be split across two successful attempts
+ok 16 - multi-parcel collections may be split across two successful attempts
+  ---
+  duration_ms: 4.0588
+  type: 'test'
+  ...
+# Subtest: COD zero rejects positive collection and wrong shipper cannot submit result
+ok 17 - COD zero rejects positive collection and wrong shipper cannot submit result
+  ---
+  duration_ms: 2.8996
+  type: 'test'
+  ...
+# Subtest: inconsistent prior collection rejects final attempt without mutating state or outbox
+ok 18 - inconsistent prior collection rejects final attempt without mutating state or outbox
+  ---
+  duration_ms: 3.1888
+  type: 'test'
+  ...
+# Subtest: warehouse receipt UI path records failed delivery return confirmation
+ok 19 - warehouse receipt UI path records failed delivery return confirmation
+  ---
+  duration_ms: 7.7387
+  type: 'test'
+  ...
+# Subtest: receipt mismatch must not release failed parcel for redelivery
+ok 20 - receipt mismatch must not release failed parcel for redelivery
+  ---
+  duration_ms: 2.1834
+  type: 'test'
+  ...
+# Subtest: return request may be prepared before warehouse receipt, but only manager approves after matched receipt
+ok 21 - return request may be prepared before warehouse receipt, but only manager approves after matched receipt
+  ---
+  duration_ms: 5.0086
+  type: 'test'
+  ...
+# Subtest: return rejection leaves parcel unchanged and permits new request
+ok 22 - return rejection leaves parcel unchanged and permits new request
+  ---
+  duration_ms: 0.7833
+  type: 'test'
+  ...
+# Subtest: cancel approved return ignores historical outbound trip but blocks departed return trip
+ok 23 - cancel approved return ignores historical outbound trip but blocks departed return trip
+  ---
+  duration_ms: 0.9078
+  type: 'test'
+  ...
+# Subtest: warehouse return milestones and handover only complete on confirmed receipt
+ok 24 - warehouse return milestones and handover only complete on confirmed receipt
+  ---
+  duration_ms: 0.6501
+  type: 'test'
+  ...
+# Subtest: incident scope, transition order, resolution and history are enforced
+ok 25 - incident scope, transition order, resolution and history are enforced
+  ---
+  duration_ms: 0.797
+  type: 'test'
+  ...
+# Subtest: suspected lost parcel requires manager confirmation before LOST transition
+ok 26 - suspected lost parcel requires manager confirmation before LOST transition
+  ---
+  duration_ms: 0.3703
+  type: 'test'
+  ...
+# Subtest: core boundary rejects null and inactive users without changing state
+ok 27 - core boundary rejects null and inactive users without changing state
+  ---
+  duration_ms: 4.0292
+  type: 'test'
+  ...
+# Subtest: core boundary enforces Shop scope, foreign keys and nonnegative return fee
+ok 28 - core boundary enforces Shop scope, foreign keys and nonnegative return fee
+  ---
+  duration_ms: 4.5114
+  type: 'test'
+  ...
+# Subtest: core rollback preserves source when return transition or incident update fails
+ok 29 - core rollback preserves source when return transition or incident update fails
+  ---
+  duration_ms: 2.5297
+  type: 'test'
+  ...
+# Subtest: core keeps full return and incident history and records valid parcel transition
+ok 30 - core keeps full return and incident history and records valid parcel transition
+  ---
+  duration_ms: 3.4267
+  type: 'test'
+  ...
+# Subtest: invalid parcel transition through core is rejected without partial return mutation
+ok 31 - invalid parcel transition through core is rejected without partial return mutation
+  ---
+  duration_ms: 1.5847
+  type: 'test'
+  ...
+# Subtest: BR-GH-17 blocking incident prevents delivery assignment until resolved
+ok 32 - BR-GH-17 blocking incident prevents delivery assignment until resolved
+  ---
+  duration_ms: 3.84
+  type: 'test'
+  ...
+1..32
+# tests 32
+# suites 0
+# pass 32
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 222.9093
