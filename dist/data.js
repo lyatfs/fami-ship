@@ -1,3 +1,5 @@
+import { initializeWarehouseState } from './warehouse/master-data.js';
+
 export const SHOPS = [
   { shopcode: 'SHOP001', shopname: 'Cửa hàng An Nhiên' },
   { shopcode: 'SHOP002', shopname: 'Nhà sách Mộc' },
@@ -129,5 +131,5 @@ export function createSeed() {
     { tripcode: 'CH002', routecode: 'RT001', vehiclecode: 'XE002', scheduleddeparture: time(8, 6), scheduledarrival: time(8, 13), tripstatus: 'ARRIVED', parcels: [{ parcelcode: 'K20261208006', parceltripstatus: 'UNLOADED', loadingtime: time(8, 6), unloadingtime: time(8, 13) }] },
     { tripcode: 'CH003', routecode: 'RT004', vehiclecode: 'XE002', scheduleddeparture: time(9, 7), scheduledarrival: time(9, 17), tripstatus: 'PLANNED', parcels: [] },
   ];
-  return { version: 2, users: DEMO_USERS, shops: SHOPS, facilities: FACILITIES, routes: ROUTES, vehicles: VEHICLES, shipments, parcels, tracking, pickupTasks, receipts, trips, deliveryTasks, deliveryAttempts, returns, returnHandovers, incidents, codTransactions, cashHandovers, settlements, rolePermissions: {}, audit: [] };
+  return initializeWarehouseState(structuredClone({ version: 2, users: DEMO_USERS, shops: SHOPS, facilities: FACILITIES, routes: ROUTES, vehicles: VEHICLES, shipments, parcels, tracking, pickupTasks, receipts, trips, deliveryTasks, deliveryAttempts, returns, returnHandovers, incidents, codTransactions, cashHandovers, settlements, rolePermissions: {}, audit: [] }));
 }

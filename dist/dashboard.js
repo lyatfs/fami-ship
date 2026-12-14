@@ -50,7 +50,18 @@ export function dashboardData(state, user, filters = {}) {
   state.returns.filter(r => parcelCodes.has(r.parcelcode) && ['REQUESTED', 'APPROVED', 'AT_RETURN_FACILITY'].includes(r.returnstatus)).forEach(r => add('returns', r.returnrequestcode, r.returnstatus === 'REQUESTED' ? 'Yêu cầu hoàn chờ duyệt' : 'Hàng hoàn cần xử lý', r.parcelcode, r.returnstatus, r.createdat));
   state.deliveryTasks.filter(t => parcelCodes.has(t.parcelcode) && ['ASSIGNED', 'IN_PROGRESS'].includes(t.taskstatus) && (user.role !== 'SHIPPER' || t.shipperusercode === user.usercode)).forEach(t => add('deliveries', t.deliverytaskcode, 'Nhiệm vụ giao đang mở', t.parcelcode, t.taskstatus, t.assigneddate));
   state.pickupTasks.filter(t => codes.has(t.shipmentcode) && t.parcelcodes.some(c => parcelCodes.has(c)) && (['ASSIGNED', 'IN_PROGRESS'].includes(t.taskstatus) || t.taskstatus === 'PICKED_UP' && t.handoverstatus === 'PENDING') && (user.role !== 'PICKUP' || t.assignedusercode === user.usercode)).forEach(t => add('pickups', t.pickuptaskcode, t.taskstatus === 'PICKED_UP' ? 'Lấy hàng chờ bàn giao' : 'Nhiệm vụ lấy đang mở', t.shipmentcode, t.taskstatus, t.scheduledpickuptime));
-  state.receipts.filter(r => parcelCodes.has(r.parcelcode) && r.reconciliationresult !== 'MATCHED' && !r.resolvedat && !r.resolution).forEach(r => add('warehouse', r.warehousereceiptcode, 'Sai lệch tiếp nhận', r.parcelcode, r.reconciliationresult, r.receivedat));
+  state.receipts.filter(r => {
+    const pending = r.reconciliationresult === 'PENDING_REVIEW';
+    if (r.reconciliationresult === 'MATCHED' || !pending && (r.resolvedat || r.resolution) || filters.facility && r.facilitycode !== filters.facility) return false;
+    if (parcelCodes.has(r.parcelcode)) return true;
+    // Unprocessed discrepancies belong to the receiving facility even before admission.
+    if (!(['WAREHOUSE', 'DISPATCH'].includes(user.role) ? user.facilities.includes(r.facilitycode) : user.role === 'MANAGER')) return false;
+    const parcel = state.parcels.find(p => p.parcelcode === r.parcelcode);
+    const shipment = state.shipments.find(s => s.shipmentcode === parcel?.shipmentcode);
+    if (!shipment) return !filters.from && !filters.to && !filters.shop && !filters.status;
+    return (!filters.from || reportDay(shipment.createddate) >= filters.from) && (!filters.to || reportDay(shipment.createddate) <= filters.to) &&
+      (!filters.shop || shipment.shopcode === filters.shop) && (!filters.status || shipmentStatus(state, shipment.shipmentcode) === filters.status);
+  }).forEach(r => add('warehouse', r.warehousereceiptcode, 'Sai lệch tiếp nhận', r.parcelcode || r.scannedcode, r.reconciliationresult, r.receivedat || r.recordedat));
   pendingCash.forEach(h => add('cash', h.cashhandovercode, 'Khoản nộp chờ xác nhận', 'COD của các vận đơn đang lọc', h.handoverstatus, h.submittedat));
   state.settlements.filter(s => s.details.some(d => codes.has(d.shipmentcode)) && ['DRAFT', 'APPROVED', 'DISPUTED'].includes(s.settlementstatus) && (user.role !== 'SHOP' || user.shops.includes(s.shopcode))).forEach(s => add('settlements', s.settlementcode, 'Đợt đối soát đang mở', s.shopcode, s.settlementstatus));
   if (['DISPATCH', 'MANAGER', 'SHOP'].includes(user.role)) parcels.filter(p => ['CREATED', 'DELIVERY_FAILED'].includes(p.parcelstatus)).forEach(p => add('shipments', p.shipmentcode, p.parcelstatus === 'CREATED' ? 'Vận đơn chờ lấy hàng' : 'Kiện giao chưa thành công', p.parcelcode, p.parcelstatus));

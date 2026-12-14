@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { createSeed } from './dist/data.js';
-import { canView } from './dist/core.js';
-import { dashboardData, reportDay } from './dist/dashboard.js';
+import { createSeed } from '../dist/data.js';
+import { canView } from '../dist/core.js';
+import { dashboardData, reportDay } from '../dist/dashboard.js';
 
 const state = createSeed();
 const as = code => state.users.find(u => u.usercode === code);
