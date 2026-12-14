@@ -2,34 +2,30 @@
 
 Bản web một trang dựng theo tài liệu `NELMS_Dac_ta_he_thong_va_huong_dan_xay_dung_UI.md`. Có các vai trò Shop, Nhân viên lấy hàng, Nhân viên kho, Điều phối, Shipper, Kế toán, Quản lý, Quản trị và trang tra cứu công khai.
 
-## Các bản trong repository
+## Bản giao diện đang dùng
 
-- `dist/` là bản web tĩnh đang dùng, kết hợp module kho/vận tải của Hiếu và giao hàng/COD của Hùng. Đây là bản chạy bằng `serve.cmd`.
-- `src/` là bản giao diện React riêng. Chạy bằng `npm ci` rồi `npm run dev`; build ra `build/`. Bản này có logic nghiệp vụ riêng và chưa dùng module kho/vận tải mới trong `dist/`.
-- `FAMI-Ship-product/` lưu bản giao hàng, hoàn hàng và sự cố của Sang cùng schema nháp và bộ kiểm thử. Đây là bản demo độc lập, chưa nối vào hai bản trên.
+`dist/` chứa UI cũ trước phần giao diện của Hùng, gồm HTML, CSS và JavaScript. Vite dùng trực tiếp `dist/index.html` làm điểm vào; lệnh build tạo bản phát hành ở `build/`. Logic kho/vận tải của Hiếu và giao hàng/COD của Hùng vẫn nằm trong `dist/core.js` và `dist/warehouse/`.
 
-Các nhánh được gộp vào lịch sử Git nhưng ba bản chưa thành một ứng dụng duy nhất. Chạy từng bộ kiểm thử theo phần tương ứng trước khi chọn bản để phát triển tiếp.
+`FAMI-Ship-product/` là bản demo độc lập của Sang cùng schema nháp và bộ kiểm thử. Mã React của nhánh giao diện trước đây còn trong lịch sử Git và nhánh `feat/fami-ship-ux-refresh`, không nằm trong bản đang dùng.
 
-## Chạy tại máy
+## Chạy với Vite
 
-```powershell
-.\serve.cmd
-```
-
-`serve.cmd` tự chuyển về thư mục chứa nó rồi phục vụ `dist`, nên chạy từ đâu cũng đúng. Có thể chạy tay lệnh tương đương khi đang đứng trong thư mục này:
+Cài Node.js 24+, rồi chạy tại thư mục repository:
 
 ```powershell
-python -m http.server 4173 --directory dist
+npm ci
+npm run dev
 ```
 
-Mở `http://localhost:4173`. Chọn tài khoản mẫu trên màn hình đăng nhập; mật khẩu chung `demo123`. Dữ liệu thao tác được lưu trong `localStorage` của trình duyệt.
-
-Kiểm thử bản web tĩnh trong `tests/` và luồng giao hàng/COD:
+Mở `http://127.0.0.1:4173`. Chọn tài khoản mẫu; mật khẩu chung là `demo123`. Dữ liệu thao tác được lưu trong `localStorage` của trình duyệt.
 
 ```powershell
-node --test tests/*.mjs
-node delivery-tests.mjs
+npm test
+npm run build
+npm run preview
 ```
+
+`npm test` chạy kiểm thử bản đang dùng trong `tests/` và `delivery-tests.mjs`. `npm run preview` phục vụ bản build trên cùng địa chỉ sau khi dừng máy chủ dev.
 
 Các kế hoạch, báo cáo review và log cũ trong `docs/superpowers/plans/` giữ đường dẫn tại thời điểm ghi nhận; tệp kiểm thử hiện nằm trong `tests/`.
 
@@ -81,7 +77,7 @@ Kiểm thử dashboard: số liệu seed, đơn nhiều kiện, giờ Việt Nam
 
 ## Luồng giao hàng và COD
 
-- Điều phối phân công và thu hồi nhiệm vụ chưa bắt đầu. Shipper có thể bắt đầu giao và xem các lần giao của kiện. Kho nhận lại qua phiếu tiếp nhận và nhiệm vụ cũ lưu người, thời điểm xác nhận. Demo giới hạn ba lần giao mỗi kiện.
+- Điều phối phân công giao; Shipper nhập kết quả và xem lịch sử từng lần giao. Logic lưu trạng thái bắt đầu/thu hồi nhiệm vụ và giới hạn ba lần giao mỗi kiện. Kho nhận lại kiện giao thất bại và lưu người, thời điểm xác nhận.
 - Quản lý có thể hủy hoàn đã duyệt trước khi kiện rời kho đích. Kho nhận hoàn xem được yêu cầu đang chuyển đến kho mình. Chỉ bàn giao đã xác nhận mới hoàn tất yêu cầu.
-- Demo ghi sự kiện giao đủ và xử lý COD trong trình duyệt. Shipper được chọn nhiều giao dịch còn dư cho một phiếu nộp; phân bổ theo thứ tự hiển thị. Báo cáo cộng số phân bổ đã được Kế toán xác nhận trong phạm vi.
-- Chạy kiểm thử bản tĩnh bằng `node --test tests/*.mjs` và `node delivery-tests.mjs`. Kiểm thử bản React bằng `npm test`; kiểm thử bản Sang từ `FAMI-Ship-product/` theo hướng dẫn trong thư mục đó.
+- Demo ghi sự kiện giao đủ và xử lý COD trong trình duyệt. UI cũ tạo phiếu nộp cho một giao dịch COD; logic vẫn hỗ trợ nhiều giao dịch trong cùng phiếu. Báo cáo cộng số phân bổ đã được Kế toán xác nhận trong phạm vi.
+- Kiểm thử bản đang dùng bằng `npm test`; kiểm thử bản Sang từ `FAMI-Ship-product/` theo hướng dẫn trong thư mục đó.
