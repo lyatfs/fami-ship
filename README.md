@@ -5,23 +5,32 @@ Bản web một trang dựng theo tài liệu `NELMS_Dac_ta_he_thong_va_huong_da
 ## Chạy tại máy
 
 ```powershell
+.\serve.cmd
+```
+
+`serve.cmd` tự chuyển về thư mục chứa nó rồi phục vụ `dist`, nên chạy từ đâu cũng đúng. Có thể chạy tay lệnh tương đương khi đang đứng trong thư mục này:
+
+```powershell
 python -m http.server 4173 --directory dist
 ```
 
 Mở `http://localhost:4173`. Chọn tài khoản mẫu trên màn hình đăng nhập; mật khẩu chung `demo123`. Dữ liệu thao tác được lưu trong `localStorage` của trình duyệt.
 
-Kiểm tra logic nghiệp vụ:
+Toàn bộ tệp kiểm thử nằm trong `tests/`. Chạy tất cả từ thư mục `Code/fami-ship`:
 
 ```powershell
-node tests.mjs
-node dashboard-tests.mjs
+node --test tests/*.mjs
 ```
+
+Các kế hoạch, báo cáo review và log cũ trong `docs/superpowers/plans/` giữ đường dẫn tại thời điểm ghi nhận; tệp kiểm thử hiện nằm trong `tests/`.
+
+Các sửa sau kiểm tra độc lập ngày 14/12/2026: lấy hàng có kết quả từng kiện và phân công lấy lại phần thiếu; kho nguồn/nhân viên được kiểm theo vùng và tình trạng hoạt động; sửa địa chỉ đồng bộ tỉnh/quận; Shop có thể hủy sau phân công nhưng trước lấy. Phiếu chờ kiểm tra phân biệt ghi chú với kết luận, Quản lý xử lý sai lệch theo quyền; hoàn qua trung chuyển có thao tác phân loại và hỗ trợ bên nhận `SHOP/SENDER`. Mã vẫn duy nhất qua mốc 999; thay đổi trạng thái tổng hợp vận đơn có lịch sử riêng. Xem [kết quả kiểm tra và bằng chứng hồi quy](docs/kiem-tra-doc-lap.md).
 
 ## Phạm vi bản mẫu
 
 Giao diện có các phân hệ hợp nhất từ 34 màn hình đặc tả: tổng quan, vận đơn, lấy hàng, tiếp nhận kho, tồn kho, chuyến, giao hàng, hoàn hàng, sự cố, COD, nộp tiền, đối soát, báo cáo, tài khoản, phân quyền và phạm vi dữ liệu. Có lọc, tìm kiếm, phân trang, chi tiết, lịch sử trạng thái và thao tác chuyển trạng thái theo vai trò.
 
-Đây là bản mẫu tương tác để duyệt sản phẩm. Đăng nhập, phân quyền và dữ liệu chỉ chạy trong trình duyệt; chưa có Backend, cơ sở dữ liệu, API, xác thực thật, tải tệp bằng chứng hoặc thanh toán thật. Luồng vận chuyển hoàn được mô phỏng qua các bước duyệt, xuất, nhận, bàn giao; chưa gắn chuyến vận tải chiều về. Công thức phí, danh mục dịch vụ, ma trận quyền chi tiết, giới hạn lần giao, xử lý COD thiếu và công thức báo cáo cần được nhóm nghiệp vụ chốt trước khi xây hệ thống vận hành.
+Đây là bản mẫu tương tác để duyệt sản phẩm. Đăng nhập, phân quyền và dữ liệu chỉ chạy trong trình duyệt; chưa có Backend, cơ sở dữ liệu, API, xác thực thật, tải tệp bằng chứng hoặc thanh toán thật. Luồng vận chuyển hoàn đi qua chuyến vận tải, kiểm nhận từng chặng và bàn giao thực tế. Hướng dẫn module kho, phân loại và vận tải: [docs/warehouse-module.md](docs/warehouse-module.md). Công thức phí, danh mục dịch vụ, ma trận quyền chi tiết, giới hạn lần giao, xử lý COD thiếu và công thức báo cáo cần được nhóm nghiệp vụ chốt trước khi xây hệ thống vận hành.
 
 
 ## Giao diện FAMI Ship

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { serializeCSV } from './dist/csv.js';
-import { createSeed } from './dist/data.js';
-import { perform, shipmentStatus, visibleShipments, settlementTotals } from './dist/core.js';
+import { serializeCSV } from '../dist/csv.js';
+import { createSeed } from '../dist/data.js';
+import { perform, shipmentStatus, visibleShipments, settlementTotals } from '../dist/core.js';
 
 let state=createSeed();
 assert.equal(serializeCSV(['Tên','Ghi chú'],[['An, Bình','Dòng "một"\nDòng hai']]),'\ufeff"Tên","Ghi chú"\r\n"An, Bình","Dòng ""một""\nDòng hai"');
@@ -29,8 +29,9 @@ assert.equal(state.codTransactions.find(c=>c.shipmentcode==='VD20261208020').amo
 
 act('U001','createShipment',{sendername:'Người gửi mẫu',senderphone:'0900000000',senderaddress:'Hà Nội',receivername:'Người nhận mẫu',receiverphone:'0910009999',receiveraddress:'TP.HCM',pickupaddress:'Hà Nội',deliveryaddress:'TP.HCM',parceldescription:'Kiện thử',weight:1,length:20,width:20,height:20,codamount:0,declaredvalue:100000});
 assert.equal(new Set(state.parcels.map(p=>p.parcelcode)).size,state.parcels.length);
-assert.equal(state.shipments.at(-1).shipmentcode,'VD20261208022');
-assert.equal(state.parcels.at(-1).parcelcode,'K20261208023');
+const creationStamp=state.shipments.at(-1).createddate.slice(0,10).replaceAll('-','');
+assert.equal(state.shipments.at(-1).shipmentcode,`VD${creationStamp}022`);
+assert.equal(state.parcels.at(-1).parcelcode,`K${creationStamp}023`);
 
 act('U006','createPickup',{shipmentcode:'VD20261208001',assignedusercode:'U003',sourcefacilitycode:'HN01'});
 const pickup=state.pickupTasks.at(-1);
@@ -55,8 +56,21 @@ assert.equal(state.codTransactions.filter(c=>c.shipmentcode==='VD20261208007').l
 
 rejects('U011','decideReturn',{returnrequestcode:'HH001',decision:'APPROVED'});
 act('U010','decideReturn',{returnrequestcode:'HH001',decision:'APPROVED'});
-act('U006','departReturn',{returnrequestcode:'HH001'});
-act('U004','receiveReturn',{returnrequestcode:'HH001'});
+rejects('U006','departReturn',{returnrequestcode:'HH001'});
+rejects('U004','receiveReturn',{returnrequestcode:'HH001'});
+// The legacy seed predates destination receipts and physical dimensions; supply explicit test evidence.
+state.trips.push({tripcode:'CH990',routecode:'RT004',vehiclecode:'XE003',tripstatus:'ARRIVED',parcels:[{parcelcode:'K20261208011',parceltripstatus:'UNLOADED'}]});
+state.receipts.push({warehousereceiptcode:'PN990',parcelcode:'K20261208011',facilitycode:'HCM01',tripcode:'CH990',pickuptaskcode:null,receivedat:'2026-12-09T10:00:00+07:00',reconciliationresult:'MATCHED'});
+act('U005','recordMeasurements',{parcelcode:'K20261208011',actualweight:1,actuallength:20,actualwidth:20,actualheight:20});
+act('U005','sortParcel',{parcelcode:'K20261208011'});
+act('U006','createTrip',{routecode:'RT005',vehiclecode:'XE003',scheduleddeparture:'2026-12-20T08:00:00+07:00',scheduledarrival:'2026-12-21T08:00:00+07:00'});
+const returntripcode=state.trips.at(-1).tripcode;
+act('U006','addTripParcel',{tripcode:returntripcode,parcelcode:'K20261208011'});
+act('U006','tripReady',{tripcode:returntripcode});
+act('U005','tripLoad',{tripcode:returntripcode,parcelcode:'K20261208011'});
+act('U006','tripDepart',{tripcode:returntripcode});
+act('U004','tripArrive',{tripcode:returntripcode});
+act('U004','tripReceive',{tripcode:returntripcode,parcelcode:'K20261208011'});
 act('U004','handoverReturn',{returnrequestcode:'HH001',handoverstatus:'REJECTED',receivedbyname:'Đại diện Shop'});
 assert.equal(state.returns[0].returnstatus,'AT_RETURN_FACILITY');
 act('U004','handoverReturn',{returnrequestcode:'HH001',handoverstatus:'CONFIRMED',receivedbyname:'Đại diện Shop'});

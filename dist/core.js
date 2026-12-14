@@ -1,4 +1,10 @@
 import { createSeed } from './data.js';
+import { initializeWarehouseState } from './warehouse/master-data.js';
+import { performReceiving } from './warehouse/receiving-actions.js';
+import { performTransport } from './warehouse/transport-actions.js';
+import { performSorting } from './warehouse/sorting-actions.js';
+import { performHandover } from './warehouse/handover-actions.js';
+import { nextCode as code } from './warehouse/common.js';
 
 const KEY = 'nelms-demo-v2';
 export const ROLES = ['SHOP', 'PICKUP', 'WAREHOUSE', 'DISPATCH', 'SHIPPER', 'ACCOUNTANT', 'MANAGER', 'ADMIN'];
@@ -36,7 +42,7 @@ export const LABELS = {
 export function loadState() {
   try {
     const value = JSON.parse(localStorage.getItem(KEY));
-    if (value?.version === 2 && Array.isArray(value.shipments)) return value;
+    if (value?.version === 2 && Array.isArray(value.shipments)) return initializeWarehouseState(value);
   } catch { /* corrupt demo storage falls back to a fresh seed */ }
   return createSeed();
 }
@@ -96,11 +102,21 @@ const requireRole = (user, roles) => { if (!roles.includes(user.role)) throw new
 const requireScope = (state, user, parcel) => { if (!inScope(state, user, parcel)) throw new Error('Dữ liệu nằm ngoài phạm vi được phân công.'); };
 const requireActive = (state, parcel) => { if (blockingIncident(state, parcel.parcelcode)) throw new Error('Kiện đang có sự cố chặn luồng. Hãy xử lý sự cố trước.'); };
 const positive = (v, name, zero = false) => { const n = Number(v); if (!Number.isFinite(n) || (zero ? n < 0 : n <= 0)) throw new Error(`${name} phải là số ${zero ? 'không âm' : 'lớn hơn 0'}.`); return n; };
-const code = (rows, key, prefix) => prefix + String(rows.reduce((n, row) => Math.max(n, Number(String(row[key]).replace(/\D/g, '').slice(-3)) || 0), 0) + 1).padStart(3, '0');
 function event(state, parcel, status, user, note, ispublic = true, extra = {}) {
   const previousstatus = parcel.parcelstatus;
   parcel.parcelstatus = status;
-  state.tracking.push({ trackingeventcode: code(state.tracking, 'trackingeventcode', 'TE'), shipmentcode: parcel.shipmentcode, parcelcode: parcel.parcelcode, eventtype: status, previousstatus, newstatus: status, occurredat: now(), performedbyusercode: user.usercode, facilitycode: parcel.currentfacilitycode, tripcode: extra.tripcode || null, ispublic, note });
+  state.tracking.push({ trackingeventcode: code(state.tracking, 'trackingeventcode', 'TE'), shipmentcode: parcel.shipmentcode, parcelcode: parcel.parcelcode, eventscope: 'PARCEL', eventtype: status, previousstatus, newstatus: status, occurredat: now(), performedbyusercode: user.usercode, facilitycode: parcel.currentfacilitycode, tripcode: extra.tripcode || null, ispublic, note });
+}
+
+function finishTransaction(current, state, user, result) {
+  for (const shipment of state.shipments) {
+    const shipmentcode = shipment.shipmentcode;
+    const previousstatus = current.shipments.some(row => row.shipmentcode === shipmentcode) ? shipmentStatus(current, shipmentcode) : null;
+    const newstatus = shipmentStatus(state, shipmentcode);
+    if (previousstatus === newstatus) continue;
+    state.tracking.push({ trackingeventcode: code(state.tracking, 'trackingeventcode', 'TE'), shipmentcode, parcelcode: null, eventscope: 'SHIPMENT', eventtype: newstatus, previousstatus, newstatus, occurredat: now(), performedbyusercode: user.usercode, facilitycode: null, tripcode: null, ispublic: true, note: 'Hệ thống tổng hợp trạng thái từ các kiện' });
+  }
+  return { state, ...result };
 }
 function codAfterDelivery(state, shipment, task, attempt) {
   if (shipmentStatus(state, shipment.shipmentcode) !== 'DELIVERED' || Number(shipment.codamount) <= 0 || state.codTransactions.some(c => c.shipmentcode === shipment.shipmentcode)) return;
@@ -112,6 +128,9 @@ export function perform(current, user, action, payload = {}) {
   if (!user || user.accountstatus !== 'ACTIVE') throw new Error('Phiên đăng nhập không hợp lệ.');
   const state = structuredClone(current);
   const p = payload;
+  initializeWarehouseState(state);
+  const warehouseResult = performReceiving(state, user, action, p) || performTransport(state, user, action, p) || performSorting(state, user, action, p) || performHandover(state, user, action, p);
+  if (warehouseResult) return finishTransaction(current, state, user, { go: null, ...warehouseResult });
   let message = 'Đã lưu thay đổi.';
   let go = null;
   let parcel, shipment, task, row;
@@ -135,7 +154,7 @@ export function perform(current, user, action, payload = {}) {
       state.shipments.push(shipment);
       parcel = { parcelcode, shipmentcode, parceldescription: p.parceldescription.trim(), weight: Number(p.weight), length: Number(p.length), width: Number(p.width), height: Number(p.height), parcelcondition: 'NORMAL', parcelstatus: 'CREATED', currentfacilitycode: null, finalfacilitycode: null, actualweight: null };
       state.parcels.push(parcel);
-      state.tracking.push({ trackingeventcode: code(state.tracking, 'trackingeventcode', 'TE'), shipmentcode, parcelcode, eventtype: 'CREATED', previousstatus: null, newstatus: 'CREATED', occurredat: now(), performedbyusercode: user.usercode, facilitycode: null, tripcode: null, ispublic: true, note: 'Đã tạo vận đơn' });
+      state.tracking.push({ trackingeventcode: code(state.tracking, 'trackingeventcode', 'TE'), shipmentcode, parcelcode, eventscope: 'PARCEL', eventtype: 'CREATED', previousstatus: null, newstatus: 'CREATED', occurredat: now(), performedbyusercode: user.usercode, facilitycode: null, tripcode: null, ispublic: true, note: 'Đã tạo vận đơn' });
       message = `Đã tạo vận đơn ${shipmentcode} (mã demo).`; go = `#shipments/${shipmentcode}`; break;
     }
     case 'editShipment': {
@@ -144,7 +163,12 @@ export function perform(current, user, action, payload = {}) {
       if (state.parcels.some(x => x.shipmentcode === shipment.shipmentcode && x.parcelstatus !== 'CREATED')) throw new Error('Chỉ sửa vận đơn khi mọi kiện còn ở trạng thái mới tạo.');
       for (const field of ['receivername', 'receiverphone', 'receiveraddress', 'deliveryaddress']) if (!String(p[field] || '').trim()) throw new Error(`Vui lòng nhập ${field}.`);
       if (!/^0\d{9}$/.test(String(p.receiverphone))) throw new Error('Số điện thoại người nhận không hợp lệ.');
+      const province = String(p.receiverprovincecode ?? p.deliveryprovincecode ?? shipment.receiverprovincecode).trim();
+      const district = String(p.receiverdistrictcode ?? p.deliverydistrictcode ?? shipment.receiverdistrictcode).trim();
+      if ((p.deliveryprovincecode !== undefined && p.deliveryprovincecode !== province) || (p.deliverydistrictcode !== undefined && p.deliverydistrictcode !== district)) throw new Error('Mã vùng người nhận và nơi giao phải đồng bộ.');
+      if (!state.serviceAreas.some(a => a.serviceareastatus === 'ACTIVE' && ['DELIVERY', 'BOTH'].includes(a.serviceareatype) && a.provincecode === province && a.districtcode === district && state.facilities.some(f => f.facilitycode === a.facilitycode && f.operatingstatus === 'ACTIVE'))) throw new Error('Địa chỉ giao chưa thuộc vùng phục vụ đang hoạt động.');
       for (const field of ['receivername', 'receiverphone', 'receiveraddress', 'deliveryaddress']) shipment[field] = String(p[field]).trim();
+      Object.assign(shipment, {receiverprovincecode: province, receiverdistrictcode: district, deliveryprovincecode: province, deliverydistrictcode: district});
       break;
     }
     case 'cancelShipment': {
@@ -153,125 +177,59 @@ export function perform(current, user, action, payload = {}) {
       const items = state.parcels.filter(x => x.shipmentcode === shipment.shipmentcode);
       if (items.some(x => !['CREATED', 'PICKUP_ASSIGNED'].includes(x.parcelstatus))) throw new Error('Không thể hủy sau khi kiện đã được lấy.');
       items.forEach(x => event(state, x, 'CANCELLED', user, 'Shop hủy vận đơn'));
-      state.pickupTasks.filter(x => x.shipmentcode === shipment.shipmentcode && x.taskstatus === 'ASSIGNED').forEach(x => x.taskstatus = 'CANCELLED');
+      state.pickupTasks.filter(x => x.shipmentcode === shipment.shipmentcode && ['ASSIGNED', 'IN_PROGRESS'].includes(x.taskstatus)).forEach(x => x.taskstatus = 'CANCELLED');
       message = 'Đã hủy vận đơn.'; break;
     }
     case 'createPickup': {
       requireRole(user, ['DISPATCH']); shipment = find(state.shipments, 'shipmentcode', p.shipmentcode, 'Vận đơn');
-      const items = state.parcels.filter(x => x.shipmentcode === shipment.shipmentcode);
-      if (!items.length || items.some(x => !['CREATED', 'PICKUP_ASSIGNED'].includes(x.parcelstatus))) throw new Error('Chỉ phân công các kiện chưa được lấy.');
-      if (state.pickupTasks.some(t => t.shipmentcode === shipment.shipmentcode && !['FAILED', 'CANCELLED'].includes(t.taskstatus))) throw new Error('Đã có nhiệm vụ lấy đang hoạt động.');
+      const blocked = parcelcode => state.pickupTasks.some(t => t.parcelcodes?.includes(parcelcode) && (['ASSIGNED', 'IN_PROGRESS'].includes(t.taskstatus) || t.taskstatus !== 'CANCELLED' && (state.pickupTaskParcels?.find(link => link.pickuptaskcode === t.pickuptaskcode && link.parcelcode === parcelcode)?.pickupresult ?? t.pickupresult) === 'SUCCESS'));
+      const candidates = state.parcels.filter(x => x.shipmentcode === shipment.shipmentcode && ['CREATED', 'PICKUP_ASSIGNED'].includes(x.parcelstatus) && !blocked(x.parcelcode));
+      const selected = p.parcelcodes;
+      if (selected !== undefined && (!Array.isArray(selected) || !selected.length || new Set(selected).size !== selected.length || selected.some(c => !candidates.some(x => x.parcelcode === c)))) throw new Error('Danh sách kiện lấy không hợp lệ hoặc đã có nhiệm vụ còn hiệu lực.');
+      const items = selected ? candidates.filter(x => selected.includes(x.parcelcode)) : candidates;
+      if (!items.length) throw new Error('Không có kiện chưa lấy và chưa có nhiệm vụ còn hiệu lực.');
       const worker = find(state.users, 'usercode', p.assignedusercode, 'Nhân viên');
-      if (worker.role !== 'PICKUP' || !worker.facilities.includes(p.sourcefacilitycode)) throw new Error('Nhân viên lấy không thuộc kho nguồn.');
+      const facility = find(state.facilities, 'facilitycode', p.sourcefacilitycode, 'Kho nguồn');
+      const area = state.serviceAreas.some(a => a.serviceareastatus === 'ACTIVE' && ['PICKUP', 'BOTH'].includes(a.serviceareatype) && a.provincecode === shipment.pickupprovincecode && a.districtcode === shipment.pickupdistrictcode && a.facilitycode === facility.facilitycode);
+      if (facility.operatingstatus !== 'ACTIVE' || !area) throw new Error('Kho nguồn phải hoạt động và phụ trách đúng vùng lấy hàng.');
+      if (worker.accountstatus !== 'ACTIVE' || worker.role !== 'PICKUP' || !worker.facilities.includes(p.sourcefacilitycode) || !worker.areas.includes(shipment.pickupprovincecode)) throw new Error('Nhân viên lấy không hoạt động hoặc ngoài kho/khu vực.');
       if (!user.facilities.includes(p.sourcefacilitycode)) throw new Error('Kho nguồn ngoài phạm vi điều phối.');
-      task = { pickuptaskcode: code(state.pickupTasks, 'pickuptaskcode', 'LH'), shipmentcode: shipment.shipmentcode, parcelcodes: items.map(x => x.parcelcode), assignedusercode: worker.usercode, sourcefacilitycode: p.sourcefacilitycode, scheduledpickuptime: p.scheduledpickuptime || now(), actualpickuptime: null, pickupresult: null, taskstatus: 'ASSIGNED', handoverstatus: 'PENDING' };
+      task = { pickuptaskcode: code(state.pickupTasks, 'pickuptaskcode', 'LH'), shipmentcode: shipment.shipmentcode, parcelcodes: items.map(x => x.parcelcode), assignedusercode: worker.usercode, sourcefacilitycode: p.sourcefacilitycode, scheduledpickuptime: p.scheduledpickuptime || now(), actualpickuptime: null, pickupresult: null, taskstatus: 'ASSIGNED', handoverstatus: 'PENDING', handoverat: null };
+      state.pickupTaskParcels ||= [];
+      items.forEach(x => state.pickupTaskParcels.push({pickuptaskcode: task.pickuptaskcode, parcelcode: x.parcelcode, pickupresult: null}));
       state.pickupTasks.push(task); items.forEach(x => event(state, x, 'PICKUP_ASSIGNED', user, `Đã giao nhiệm vụ ${task.pickuptaskcode}`, false));
       message = `Đã phân công ${task.pickuptaskcode}.`; go = '#pickups'; break;
     }
     case 'pickupResult': {
       requireRole(user, ['PICKUP']); task = find(state.pickupTasks, 'pickuptaskcode', p.pickuptaskcode, 'Nhiệm vụ');
       if (task.assignedusercode !== user.usercode || !['ASSIGNED', 'IN_PROGRESS'].includes(task.taskstatus)) throw new Error('Nhiệm vụ không thể cập nhật.');
-      task.pickupresult = p.pickupresult === 'SUCCESS' ? 'SUCCESS' : 'FAILED'; task.actualpickuptime = now(); task.note = String(p.note || ''); task.taskstatus = task.pickupresult === 'SUCCESS' ? 'PICKED_UP' : 'FAILED';
-      if (task.pickupresult === 'SUCCESS') task.parcelcodes.forEach(c => event(state, find(state.parcels, 'parcelcode', c), 'PICKED_UP', user, 'Nhân viên lấy đã nhận kiện'));
-      message = task.pickupresult === 'SUCCESS' ? 'Đã ghi nhận lấy hàng. Kho cần xác nhận nhận thực tế.' : 'Đã lưu lần lấy không thành công.'; break;
+      state.pickupTaskParcels ||= [];
+      for (const parcelcode of task.parcelcodes) if (!state.pickupTaskParcels.some(link => link.pickuptaskcode === task.pickuptaskcode && link.parcelcode === parcelcode)) state.pickupTaskParcels.push({pickuptaskcode: task.pickuptaskcode, parcelcode, pickupresult: null});
+      const links = state.pickupTaskParcels.filter(link => link.pickuptaskcode === task.pickuptaskcode);
+      const results = p.parcels ?? links.filter(link => link.pickupresult !== 'SUCCESS').map(link => ({parcelcode: link.parcelcode, pickupresult: p.pickupresult, note: p.note}));
+      if (!Array.isArray(results) || !results.length || new Set(results.map(x => x.parcelcode)).size !== results.length) throw new Error('Cần chọn kết quả cho ít nhất một kiện, không trùng mã.');
+      for (const result of results) {
+        const link = links.find(x => x.parcelcode === result.parcelcode);
+        if (!link || link.pickupresult === 'SUCCESS' || !['SUCCESS', 'FAILED'].includes(result.pickupresult)) throw new Error('Kiện hoặc kết quả lấy không hợp lệ; không cập nhật lại kiện đã lấy.');
+        const item = find(state.parcels, 'parcelcode', result.parcelcode);
+        if (!['CREATED', 'PICKUP_ASSIGNED'].includes(item.parcelstatus)) throw new Error('Kiện không còn ở trạng thái chờ lấy.');
+        Object.assign(link, {pickupresult: result.pickupresult, note: String(result.note || '')});
+        if (result.pickupresult === 'SUCCESS') event(state, item, 'PICKED_UP', user, 'Nhân viên lấy đã nhận kiện');
+      }
+      const complete = links.every(link => ['SUCCESS', 'FAILED'].includes(link.pickupresult));
+      const success = links.some(link => link.pickupresult === 'SUCCESS');
+      task.pickupresult = complete ? success ? 'SUCCESS' : 'FAILED' : null;
+      task.actualpickuptime = now(); task.note = String(p.note || ''); task.taskstatus = complete ? success ? 'PICKED_UP' : 'FAILED' : 'IN_PROGRESS';
+      message = success ? 'Đã ghi nhận các kiện thực lấy. Kho cần xác nhận nhận thực tế.' : 'Đã lưu kết quả lấy hàng.'; break;
     }
     case 'pickupHandover': {
       requireRole(user, ['PICKUP']); task = find(state.pickupTasks, 'pickuptaskcode', p.pickuptaskcode);
       if (task.assignedusercode !== user.usercode || task.taskstatus !== 'PICKED_UP' || task.handoverstatus !== 'PENDING') throw new Error('Chưa đủ điều kiện bàn giao.');
-      task.handoverstatus = 'HANDED_OVER'; message = 'Đã bàn giao; chờ kho kiểm đếm.'; break;
-    }
-    case 'receiptConfirm': {
-      requireRole(user, ['WAREHOUSE']); parcel = find(state.parcels, 'parcelcode', p.parcelcode, 'Kiện');
-      if (!user.facilities.includes(p.facilitycode)) throw new Error('Kho ngoài phạm vi của bạn.');
-      if (!['PICKED_UP', 'IN_TRANSIT', 'AT_TRANSIT_FACILITY', 'DELIVERY_FAILED'].includes(parcel.parcelstatus)) throw new Error('Kiện không chờ tiếp nhận tại bước này.');
-      const result = p.reconciliationresult || 'MATCHED';
-      if (!['MATCHED', 'MISSING', 'EXTRA', 'WRONG_CODE', 'WRONG_FACILITY', 'DAMAGED', 'PENDING_REVIEW'].includes(result)) throw new Error('Kết quả đối chiếu không hợp lệ.');
-      const pickup = state.pickupTasks.find(t => t.parcelcodes.includes(parcel.parcelcode));
-      const trip = state.trips.find(t => t.parcels.some(x => x.parcelcode === parcel.parcelcode) && t.tripstatus === 'ARRIVED');
-      if (parcel.parcelstatus === 'PICKED_UP' && (!pickup || pickup.handoverstatus !== 'HANDED_OVER' || pickup.sourcefacilitycode !== p.facilitycode)) throw new Error('Nhân viên lấy phải bàn giao đúng kho trước.');
-      if (parcel.parcelstatus === 'DELIVERY_FAILED' && p.facilitycode !== parcel.finalfacilitycode) throw new Error('Kiện giao thất bại phải về đúng kho đích.');
-      if (parcel.parcelstatus === 'IN_TRANSIT' && (!trip || state.routes.find(r => r.routecode === trip.routecode)?.destinationfacilitycode !== p.facilitycode)) throw new Error('Chuyến chưa đến đúng kho nhận.');
-      row = { warehousereceiptcode: code(state.receipts, 'warehousereceiptcode', 'PN'), parcelcode: parcel.parcelcode, facilitycode: p.facilitycode, pickuptaskcode: parcel.parcelstatus === 'PICKED_UP' ? pickup.pickuptaskcode : null, tripcode: parcel.parcelstatus === 'IN_TRANSIT' ? trip.tripcode : null, confirmedbyusercode: user.usercode, receivedat: now(), parcelcondition: result === 'DAMAGED' ? 'DAMAGED' : 'NORMAL', reconciliationresult: result, discrepancydescription: p.discrepancydescription || '', actualweight: p.actualweight ? positive(p.actualweight, 'Khối lượng thực tế') : null };
-      state.receipts.push(row);
-      if (result === 'MATCHED' || result === 'DAMAGED') {
-        if (result === 'DAMAGED') parcel.parcelcondition = 'DAMAGED';
-        parcel.currentfacilitycode = p.facilitycode;
-        if (pickup && row.pickuptaskcode) pickup.handoverstatus = 'CONFIRMED';
-        if (trip && row.tripcode) { const tp = trip.parcels.find(x => x.parcelcode === parcel.parcelcode); tp.parceltripstatus = 'UNLOADED'; tp.unloadingtime = now(); }
-        event(state, parcel, row.pickuptaskcode ? 'AT_SOURCE_FACILITY' : p.facilitycode === parcel.finalfacilitycode ? 'AT_DESTINATION' : 'AT_TRANSIT_FACILITY', user, 'Kho đã kiểm đếm và xác nhận nhận kiện');
-      }
-      message = result === 'MATCHED' ? 'Kho đã xác nhận nhận thực tế.' : 'Đã lưu sai lệch; kiện chưa được tự động chuyển bước nếu chưa khớp.'; break;
-    }
-    case 'resolveReceipt': {
-      requireRole(user, ['WAREHOUSE', 'MANAGER']); row = find(state.receipts, 'warehousereceiptcode', p.warehousereceiptcode, 'Phiếu nhận');
-      if (user.role === 'WAREHOUSE' && !user.facilities.includes(row.facilitycode)) throw new Error('Phiếu ngoài kho của bạn.');
-      row.discrepancydescription = String(p.resolution || '').trim();
-      if (!row.discrepancydescription) throw new Error('Cần nhập kết quả xử lý.');
-      row.reconciliationresult = 'MATCHED'; row.resolvedbyusercode = user.usercode; row.resolvedat = now();
-      parcel = find(state.parcels, 'parcelcode', row.parcelcode); parcel.currentfacilitycode = row.facilitycode;
-      event(state, parcel, row.pickuptaskcode ? 'AT_SOURCE_FACILITY' : row.facilitycode === parcel.finalfacilitycode ? 'AT_DESTINATION' : 'AT_TRANSIT_FACILITY', user, 'Đã xử lý sai lệch và xác nhận kiện');
-      message = 'Đã xử lý sai lệch.'; break;
-    }
-    case 'sortParcel': {
-      requireRole(user, ['WAREHOUSE', 'DISPATCH']); parcel = find(state.parcels, 'parcelcode', p.parcelcode);
-      if (!user.facilities.includes(parcel.currentfacilitycode) || !['AT_SOURCE_FACILITY', 'AT_TRANSIT_FACILITY', 'AT_DESTINATION'].includes(parcel.parcelstatus)) throw new Error('Chỉ phân loại kiện đã được kho nhận trong phạm vi của bạn.');
-      find(state.facilities, 'facilitycode', p.finalfacilitycode, 'Kho đích'); parcel.finalfacilitycode = p.finalfacilitycode;
-      message = 'Đã xác định kho đích cho kiện.'; break;
-    }
-    case 'createTrip': {
-      requireRole(user, ['DISPATCH']); const route = find(state.routes, 'routecode', p.routecode, 'Tuyến');
-      if (!user.facilities.includes(route.sourcefacilitycode)) throw new Error('Kho xuất ngoài phạm vi điều phối.');
-      const vehicle = find(state.vehicles, 'vehiclecode', p.vehiclecode, 'Phương tiện');
-      if (vehicle.vehiclestatus !== 'AVAILABLE') throw new Error('Phương tiện chưa sẵn sàng.');
-      if (state.trips.some(t => t.vehiclecode === vehicle.vehiclecode && !['ARRIVED', 'CANCELLED'].includes(t.tripstatus))) throw new Error('Xe đang có chuyến hoạt động khác.');
-      task = { tripcode: code(state.trips, 'tripcode', 'CH'), routecode: route.routecode, vehiclecode: vehicle.vehiclecode, scheduleddeparture: p.scheduleddeparture || now(), scheduledarrival: p.scheduledarrival || null, tripstatus: 'PLANNED', parcels: [] };
-      state.trips.push(task); message = `Đã tạo chuyến ${task.tripcode}.`; go = `#trips/${task.tripcode}`; break;
-    }
-    case 'addTripParcel': {
-      requireRole(user, ['DISPATCH']); task = find(state.trips, 'tripcode', p.tripcode, 'Chuyến');
-      if (!['PLANNED', 'READY'].includes(task.tripstatus)) throw new Error('Chuyến đã xuất phát.');
-      const route = find(state.routes, 'routecode', task.routecode); parcel = find(state.parcels, 'parcelcode', p.parcelcode, 'Kiện');
-      requireActive(state, parcel);
-      if (parcel.currentfacilitycode !== route.sourcefacilitycode || !['AT_SOURCE_FACILITY', 'AT_TRANSIT_FACILITY', 'RETURN_APPROVED'].includes(parcel.parcelstatus)) throw new Error('Kiện chưa ở đúng kho xuất hoặc chưa đủ điều kiện.');
-      if (state.trips.some(t => !['ARRIVED', 'CANCELLED'].includes(t.tripstatus) && t.parcels.some(x => x.parcelcode === parcel.parcelcode))) throw new Error('Kiện đã nằm trong chuyến đang hoạt động.');
-      const vehicle = find(state.vehicles, 'vehiclecode', task.vehiclecode);
-      const total = task.parcels.reduce((n, x) => n + Number(find(state.parcels, 'parcelcode', x.parcelcode).actualweight || find(state.parcels, 'parcelcode', x.parcelcode).weight), 0) + Number(parcel.actualweight || parcel.weight);
-      if (total > vehicle.payloadcapacity) throw new Error('Vượt tải trọng phương tiện.');
-      task.parcels.push({ parcelcode: parcel.parcelcode, parceltripstatus: 'ASSIGNED', loadingtime: null, unloadingtime: null });
-      task.tripstatus = 'READY'; message = 'Đã gán kiện vào chuyến.'; break;
-    }
-    case 'tripLoad': {
-      requireRole(user, ['WAREHOUSE']); task = find(state.trips, 'tripcode', p.tripcode); const route = find(state.routes, 'routecode', task.routecode);
-      if (!user.facilities.includes(route.sourcefacilitycode) || !['PLANNED', 'READY'].includes(task.tripstatus)) throw new Error('Không thể xác nhận xếp tại kho này.');
-      row = find(task.parcels, 'parcelcode', p.parcelcode); row.parceltripstatus = 'LOADED'; row.loadingtime = now(); task.tripstatus = 'READY'; message = 'Đã xác nhận xếp kiện.'; break;
-    }
-    case 'tripDepart': {
-      requireRole(user, ['WAREHOUSE', 'DISPATCH']); task = find(state.trips, 'tripcode', p.tripcode); const route = find(state.routes, 'routecode', task.routecode);
-      if (!user.facilities.includes(route.sourcefacilitycode) || task.tripstatus !== 'READY' || !task.parcels.length || task.parcels.some(x => x.parceltripstatus !== 'LOADED')) throw new Error('Mọi kiện phải được xếp và chuyến phải sẵn sàng.');
-      task.tripstatus = 'DEPARTED'; task.actualdeparture = now();
-      task.parcels.forEach(x => { const item = find(state.parcels, 'parcelcode', x.parcelcode); event(state, item, item.parcelstatus === 'RETURN_APPROVED' ? 'RETURN_IN_TRANSIT' : 'IN_TRANSIT', user, `Xuất chuyến ${task.tripcode}`, true, { tripcode: task.tripcode });
-        const ret = state.returns.find(r => r.parcelcode === item.parcelcode && r.returnstatus === 'APPROVED'); if (ret) ret.returnstatus = 'IN_TRANSIT'; });
-      message = 'Chuyến đã xuất kho.'; break;
-    }
-    case 'tripArrive': {
-      requireRole(user, ['WAREHOUSE', 'DISPATCH']); task = find(state.trips, 'tripcode', p.tripcode); const route = find(state.routes, 'routecode', task.routecode);
-      if (!user.facilities.includes(route.destinationfacilitycode) || task.tripstatus !== 'DEPARTED') throw new Error('Chuyến chưa thể xác nhận đến tại kho này.');
-      task.tripstatus = 'ARRIVED'; task.actualarrival = now(); message = 'Chuyến đã đến. Kho cần dỡ và xác nhận từng kiện.'; break;
-    }
-    case 'tripReceive': {
-      requireRole(user, ['WAREHOUSE']); task = find(state.trips, 'tripcode', p.tripcode); const route = find(state.routes, 'routecode', task.routecode);
-      if (task.tripstatus !== 'ARRIVED' || !user.facilities.includes(route.destinationfacilitycode)) throw new Error('Chuyến chưa đến đúng kho của bạn.');
-      row = find(task.parcels, 'parcelcode', p.parcelcode); parcel = find(state.parcels, 'parcelcode', p.parcelcode);
-      if (row.parceltripstatus === 'UNLOADED') throw new Error('Kiện đã được xác nhận nhận.');
-      row.parceltripstatus = 'UNLOADED'; row.unloadingtime = now(); parcel.currentfacilitycode = route.destinationfacilitycode;
-      const ret = state.returns.find(r => r.parcelcode === parcel.parcelcode && r.returnstatus === 'IN_TRANSIT');
-      if (ret) { if (ret.returnfacilitycode !== route.destinationfacilitycode) throw new Error('Chưa đến kho nhận hoàn.'); ret.returnstatus = 'AT_RETURN_FACILITY'; event(state, parcel, 'AT_RETURN_FACILITY', user, 'Kho nhận hoàn xác nhận nhận kiện'); }
-      else event(state, parcel, route.destinationfacilitycode === parcel.finalfacilitycode ? 'AT_DESTINATION' : 'AT_TRANSIT_FACILITY', user, 'Kho đến xác nhận nhận thực tế');
-      state.receipts.push({ warehousereceiptcode: code(state.receipts, 'warehousereceiptcode', 'PN'), parcelcode: parcel.parcelcode, facilitycode: route.destinationfacilitycode, pickuptaskcode: null, tripcode: task.tripcode, confirmedbyusercode: user.usercode, receivedat: now(), parcelcondition: parcel.parcelcondition, reconciliationresult: 'MATCHED', discrepancydescription: '' });
-      message = 'Kho đã xác nhận nhận kiện thực tế.'; break;
+      task.handoverstatus = 'HANDED_OVER'; task.handoverat = now(); message = 'Đã bàn giao; chờ kho kiểm đếm.'; break;
     }
     case 'assignDelivery': {
       requireRole(user, ['DISPATCH']); parcel = find(state.parcels, 'parcelcode', p.parcelcode, 'Kiện'); requireScope(state, user, parcel); requireActive(state, parcel);
+      if (state.trips.some(t => t.tripstatus !== 'CANCELLED' && t.parcels.some(x => x.parcelcode === parcel.parcelcode && ['ASSIGNED', 'LOADED'].includes(x.parceltripstatus)))) throw new Error('Kiện còn thuộc chuyến vận tải; kho cần dỡ và điều phối bỏ khỏi chuyến trước khi phân công giao.');
       if (parcel.parcelstatus !== 'AT_DESTINATION' || parcel.currentfacilitycode !== parcel.finalfacilitycode) throw new Error('Chỉ phân công sau khi kho đích đã nhận thực tế.');
       if (state.deliveryTasks.some(t => t.parcelcode === parcel.parcelcode && ['ASSIGNED', 'IN_PROGRESS'].includes(t.taskstatus))) throw new Error('Kiện đã có nhiệm vụ giao đang hoạt động.');
       if (state.returns.some(r => r.parcelcode === parcel.parcelcode && !['REJECTED', 'CANCELLED'].includes(r.returnstatus))) throw new Error('Kiện đang trong luồng hoàn hàng.');
@@ -306,20 +264,14 @@ export function perform(current, user, action, payload = {}) {
       if (result === 'SUCCESS') codAfterDelivery(state, shipment, task, row);
       message = result === 'SUCCESS' ? 'Đã giao thành công; COD được ghi nhận theo vận đơn nếu đủ điều kiện.' : 'Đã lưu lần giao thất bại. Kho đích phải xác nhận nhận lại.'; break;
     }
-    case 'receiveFailedDelivery': {
-      requireRole(user, ['WAREHOUSE']); parcel = find(state.parcels, 'parcelcode', p.parcelcode);
-      if (parcel.parcelstatus !== 'DELIVERY_FAILED' || !user.facilities.includes(parcel.finalfacilitycode)) throw new Error('Chỉ kho đích được xác nhận kiện giao thất bại.');
-      parcel.currentfacilitycode = parcel.finalfacilitycode;
-      state.receipts.push({ warehousereceiptcode: code(state.receipts, 'warehousereceiptcode', 'PN'), parcelcode: parcel.parcelcode, facilitycode: parcel.finalfacilitycode, pickuptaskcode: null, tripcode: null, confirmedbyusercode: user.usercode, receivedat: now(), parcelcondition: parcel.parcelcondition, reconciliationresult: 'MATCHED', discrepancydescription: 'Nhận lại sau giao thất bại' });
-      event(state, parcel, 'AT_DESTINATION', user, 'Kho đích đã kiểm đếm và nhận lại kiện'); message = 'Đã xác nhận nhận lại. Kiện có thể được giao lại hoặc chuyển hoàn.'; break;
-    }
     case 'createReturn': {
       requireRole(user, ['SHOP', 'DISPATCH', 'MANAGER']); parcel = find(state.parcels, 'parcelcode', p.parcelcode); requireScope(state, user, parcel);
       if (parcel.parcelstatus !== 'AT_DESTINATION') throw new Error('Yêu cầu hoàn chỉ được tạo khi kiện ở kho đích.');
       if (state.returns.some(r => r.parcelcode === parcel.parcelcode && !['REJECTED', 'CANCELLED'].includes(r.returnstatus))) throw new Error('Kiện đã có yêu cầu hoàn đang hoạt động.');
       if (!String(p.returnreason || '').trim()) throw new Error('Cần nhập lý do hoàn.');
+      if (!['SHOP', 'SENDER'].includes(p.returnrecipienttype || 'SHOP')) throw new Error('Loại người nhận hoàn phải là SHOP hoặc SENDER.');
       row = { returnrequestcode: code(state.returns, 'returnrequestcode', 'HH'), shipmentcode: parcel.shipmentcode, parcelcode: parcel.parcelcode, deliveryattemptcode: state.deliveryAttempts.filter(a => state.deliveryTasks.find(t => t.deliverytaskcode === a.deliverytaskcode)?.parcelcode === parcel.parcelcode).at(-1)?.deliveryattemptcode || null,
-        returnreason: p.returnreason.trim(), returnfacilitycode: p.returnfacilitycode || 'HN01', returnrecipienttype: 'SHOP', returnaddress: p.returnaddress || '', returnfee: p.returnfee ? positive(p.returnfee, 'Phí hoàn', true) : null, returnfeepayer: p.returnfeepayer || 'SHOP', createdat: now(), createdbyusercode: user.usercode, returnstatus: 'REQUESTED' };
+        returnreason: p.returnreason.trim(), returnfacilitycode: p.returnfacilitycode || 'HN01', returnrecipienttype: p.returnrecipienttype || 'SHOP', returnaddress: p.returnaddress || '', returnfee: p.returnfee ? positive(p.returnfee, 'Phí hoàn', true) : null, returnfeepayer: p.returnfeepayer || 'SHOP', createdat: now(), createdbyusercode: user.usercode, returnstatus: 'REQUESTED' };
       state.returns.push(row); message = `Đã tạo yêu cầu ${row.returnrequestcode}; chờ Quản lý duyệt.`; go = '#returns'; break;
     }
     case 'decideReturn': {
@@ -330,28 +282,6 @@ export function perform(current, user, action, payload = {}) {
       row.returnstatus = p.decision === 'APPROVED' ? 'APPROVED' : 'REJECTED'; row.approvedbyusercode = user.usercode; row.approvedat = now();
       if (row.returnstatus === 'APPROVED') event(state, parcel, 'RETURN_APPROVED', user, 'Quản lý đã duyệt yêu cầu hoàn', false);
       message = row.returnstatus === 'APPROVED' ? 'Đã duyệt hoàn.' : 'Đã từ chối yêu cầu hoàn.'; break;
-    }
-    case 'departReturn': {
-      requireRole(user, ['DISPATCH']); row = find(state.returns, 'returnrequestcode', p.returnrequestcode);
-      if (row.returnstatus !== 'APPROVED') throw new Error('Yêu cầu chưa được duyệt.');
-      parcel = find(state.parcels, 'parcelcode', row.parcelcode); if (!user.facilities.includes(parcel.currentfacilitycode)) throw new Error('Kho ngoài phạm vi điều phối.');
-      row.returnstatus = 'IN_TRANSIT'; event(state, parcel, 'RETURN_IN_TRANSIT', user, 'Bắt đầu vận chuyển hoàn'); message = 'Hàng hoàn đang vận chuyển.'; break;
-    }
-    case 'receiveReturn': {
-      requireRole(user, ['WAREHOUSE']); row = find(state.returns, 'returnrequestcode', p.returnrequestcode);
-      if (row.returnstatus !== 'IN_TRANSIT' || !user.facilities.includes(row.returnfacilitycode)) throw new Error('Chưa đến kho nhận hoàn trong phạm vi của bạn.');
-      parcel = find(state.parcels, 'parcelcode', row.parcelcode); parcel.currentfacilitycode = row.returnfacilitycode; row.returnstatus = 'AT_RETURN_FACILITY';
-      state.receipts.push({ warehousereceiptcode: code(state.receipts, 'warehousereceiptcode', 'PN'), parcelcode: parcel.parcelcode, facilitycode: row.returnfacilitycode, pickuptaskcode: null, tripcode: null, confirmedbyusercode: user.usercode, receivedat: now(), parcelcondition: parcel.parcelcondition, reconciliationresult: 'MATCHED', discrepancydescription: 'Nhận hàng hoàn' });
-      event(state, parcel, 'AT_RETURN_FACILITY', user, 'Kho nhận hoàn xác nhận nhận kiện'); message = 'Đã nhận hàng hoàn tại kho.'; break;
-    }
-    case 'handoverReturn': {
-      requireRole(user, ['WAREHOUSE']); row = find(state.returns, 'returnrequestcode', p.returnrequestcode);
-      if (row.returnstatus !== 'AT_RETURN_FACILITY' || !user.facilities.includes(row.returnfacilitycode)) throw new Error('Hàng chưa ở kho nhận hoàn của bạn.');
-      if (!String(p.receivedbyname || '').trim()) throw new Error('Cần tên người nhận bàn giao.');
-      const confirmed = p.handoverstatus === 'CONFIRMED';
-      state.returnHandovers.push({ returnhandovercode: code(state.returnHandovers, 'returnhandovercode', 'BG'), returnrequestcode: row.returnrequestcode, facilitycode: row.returnfacilitycode, recipienttype: row.returnrecipienttype, receivedbyname: p.receivedbyname.trim(), receivedbyphone: p.receivedbyphone || '', handedoverbyusercode: user.usercode, handedoverat: now(), handoverproof: p.handoverproof || '', handoverstatus: confirmed ? 'CONFIRMED' : 'REJECTED' });
-      if (confirmed) { row.returnstatus = 'COMPLETED'; parcel = find(state.parcels, 'parcelcode', row.parcelcode); event(state, parcel, 'RETURNED', user, 'Đã bàn giao thực tế cho Shop/người gửi'); }
-      message = confirmed ? 'Đã hoàn tất bàn giao hàng hoàn.' : 'Đã ghi nhận bàn giao bị từ chối; yêu cầu vẫn ở kho nhận hoàn.'; break;
     }
     case 'createIncident': {
       requireRole(user, ['PICKUP', 'WAREHOUSE', 'DISPATCH', 'SHIPPER', 'MANAGER']); parcel = find(state.parcels, 'parcelcode', p.parcelcode); requireScope(state, user, parcel);
@@ -458,5 +388,5 @@ export function perform(current, user, action, payload = {}) {
     default: throw new Error('Thao tác chưa được hỗ trợ.');
   }
   state.audit.push({ action, usercode: user.usercode, at: now(), entity: p.shipmentcode || p.parcelcode || p.returnrequestcode || p.tripcode || '' });
-  return { state, message, go };
+  return finishTransaction(current, state, user, { message, go });
 }
