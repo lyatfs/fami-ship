@@ -27,6 +27,7 @@ assert.equal(shipmentStatus(state,'VD20261208020'),'DELIVERED');
 assert.equal(state.codTransactions.filter(c=>c.shipmentcode==='VD20261208020').length,1);
 assert.equal(state.codTransactions.find(c=>c.shipmentcode==='VD20261208020').amountcollected,100000);
 
+const datePrefix = new Date().toISOString().slice(0, 10).replaceAll('-', '');
 act('U001','createShipment',{sendername:'Người gửi mẫu',senderphone:'0900000000',senderaddress:'Hà Nội',receivername:'Người nhận mẫu',receiverphone:'0910009999',receiveraddress:'TP.HCM',pickupaddress:'Hà Nội',deliveryaddress:'TP.HCM',parceldescription:'Kiện thử',weight:1,length:20,width:20,height:20,codamount:0,declaredvalue:100000});
 assert.equal(new Set(state.parcels.map(p=>p.parcelcode)).size,state.parcels.length);
 const creationStamp=state.shipments.at(-1).createddate.slice(0,10).replaceAll('-','');

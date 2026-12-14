@@ -105,7 +105,7 @@ const positive = (v, name, zero = false) => { const n = Number(v); if (!Number.i
 function event(state, parcel, status, user, note, ispublic = true, extra = {}) {
   const previousstatus = parcel.parcelstatus;
   parcel.parcelstatus = status;
-  state.tracking.push({ trackingeventcode: code(state.tracking, 'trackingeventcode', 'TE'), shipmentcode: parcel.shipmentcode, parcelcode: parcel.parcelcode, eventscope: 'PARCEL', eventtype: status, previousstatus, newstatus: status, occurredat: now(), performedbyusercode: user.usercode, facilitycode: parcel.currentfacilitycode, tripcode: extra.tripcode || null, ispublic, note });
+  state.tracking.push({ trackingeventcode: code(state.tracking, 'trackingeventcode', 'TE'), shipmentcode: parcel.shipmentcode, parcelcode: parcel.parcelcode, eventscope: 'PARCEL', eventtype: extra.eventtype || status, previousstatus, newstatus: status, occurredat: now(), performedbyusercode: user.usercode, facilitycode: parcel.currentfacilitycode, tripcode: extra.tripcode || null, ispublic, note });
 }
 
 function finishTransaction(current, state, user, result) {
@@ -118,10 +118,484 @@ function finishTransaction(current, state, user, result) {
   }
   return { state, ...result };
 }
-function codAfterDelivery(state, shipment, task, attempt) {
-  if (shipmentStatus(state, shipment.shipmentcode) !== 'DELIVERED' || Number(shipment.codamount) <= 0 || state.codTransactions.some(c => c.shipmentcode === shipment.shipmentcode)) return;
-  const collected = state.deliveryAttempts.filter(a => a.deliveryresult === 'SUCCESS' && state.deliveryTasks.some(t => t.deliverytaskcode === a.deliverytaskcode && state.parcels.some(p => p.parcelcode === t.parcelcode && p.shipmentcode === shipment.shipmentcode))).reduce((n,a) => n + Number(a.amountcollected), 0);
-  state.codTransactions.push({ codtransactioncode: code(state.codTransactions, 'codtransactioncode', 'COD'), shipmentcode: shipment.shipmentcode, deliverytaskcode: task.deliverytaskcode, deliveryattemptcode: attempt.deliveryattemptcode, amountrequired: Number(shipment.codamount), amountcollected: collected, collectionmethod: attempt.collectionmethod, collectedat: attempt.collectedat, shipperusercode: task.shipperusercode, collectionstatus: collected >= Number(shipment.codamount) ? 'COLLECTED' : 'PARTIALLY_COLLECTED' });
+export const MAX_DELIVERY_ATTEMPTS = 3;
+
+export const activeDelivery = (task) => ['ASSIGNED', 'IN_PROGRESS'].includes(task.taskstatus);
+
+export const incidentTransitions = {
+  OPEN: ['OPEN', 'IN_PROGRESS'],
+  IN_PROGRESS: ['IN_PROGRESS', 'RESOLVED'],
+  RESOLVED: ['CLOSED'],
+  CLOSED: [],
+};
+
+export function attemptsForParcel(state, parcelcode) {
+  const codes = new Set(
+    state.deliveryTasks
+      .filter((t) => t.parcelcode === parcelcode)
+      .map((t) => t.deliverytaskcode),
+  );
+  return state.deliveryAttempts.filter((a) => codes.has(a.deliverytaskcode));
+}
+
+export function deliveryBlock(state, parcel) {
+  if (blockingIncident(state, parcel.parcelcode)) return 'Kiện đang có sự cố chặn luồng.';
+  if (state.trips.some(trip => trip.tripstatus !== 'CANCELLED' && trip.parcels?.some(item => item.parcelcode === parcel.parcelcode && ['ASSIGNED', 'LOADED'].includes(item.parceltripstatus))))
+    return 'Kiện còn thuộc chuyến vận tải; kho cần dỡ và điều phối bỏ khỏi chuyến trước khi phân công giao.';
+  if (state.deliveryTasks.some((t) => t.parcelcode === parcel.parcelcode && activeDelivery(t)))
+    return 'Kiện đã có nhiệm vụ giao đang hoạt động.';
+  if (
+    parcel.parcelstatus !== 'AT_DESTINATION' ||
+    !parcel.finalfacilitycode ||
+    parcel.currentfacilitycode !== parcel.finalfacilitycode
+  )
+    return 'Chỉ phân công sau khi kho đích đã xác nhận nhận thực tế.';
+  if (attemptsForParcel(state, parcel.parcelcode).length >= MAX_DELIVERY_ATTEMPTS)
+    return `Kiện đã đạt giới hạn ${MAX_DELIVERY_ATTEMPTS} lần giao của demo. Cần xem xét chuyển hoàn.`;
+  if (
+    state.returns.some(
+      (r) =>
+        r.parcelcode === parcel.parcelcode &&
+        !['REJECTED', 'CANCELLED'].includes(r.returnstatus),
+    )
+  )
+    return 'Kiện đang trong luồng hoàn hàng.';
+  return '';
+}
+
+export function deliveryShipperMatches(state, user, parcel) {
+  const shipment = shipmentOf(state, parcel);
+  return (
+    user.accountstatus === 'ACTIVE' &&
+    user.role === 'SHIPPER' &&
+    user.areas.includes(shipment?.deliveryprovincecode) &&
+    user.facilities.includes(parcel.finalfacilitycode)
+  );
+}
+
+export function successfulDeliveryAttempts(state, shipmentcode) {
+  const parcels = new Set(
+    state.parcels.filter((p) => p.shipmentcode === shipmentcode).map((p) => p.parcelcode),
+  );
+  const tasks = new Set(
+    state.deliveryTasks.filter((t) => parcels.has(t.parcelcode)).map((t) => t.deliverytaskcode),
+  );
+  return state.deliveryAttempts.filter(
+    (a) => a.deliveryresult === 'SUCCESS' && tasks.has(a.deliverytaskcode),
+  );
+}
+function completeShipmentDelivery(state, shipment, finalAttempt) {
+  const shipmentcode = shipment.shipmentcode;
+  if (shipmentStatus(state, shipmentcode) !== 'DELIVERED') return;
+  const attempts = successfulDeliveryAttempts(state, shipmentcode);
+  const collection = attempts.findLast((a) => Number(a.amountcollected) > 0) || finalAttempt;
+  const task = find(state.deliveryTasks, 'deliverytaskcode', collection.deliverytaskcode);
+  const completed = {
+    eventid: `DELIVERY_COMPLETED:${shipmentcode}`,
+    eventtype: 'DELIVERY_COMPLETED',
+    shipmentcode,
+    deliverytaskcode: collection.deliverytaskcode,
+    deliveryattemptcode: collection.deliveryattemptcode,
+    shipperusercode: task.shipperusercode,
+    codamount: Number(shipment.codamount),
+    amountcollected: attempts.reduce((total, a) => total + Number(a.amountcollected), 0),
+    collectionmethod: collection.collectionmethod,
+    collectedat: collection.collectedat,
+  };
+  state.deliveryEvents ??= [];
+  if (!state.deliveryEvents.some((e) => e.eventid === completed.eventid))
+    state.deliveryEvents.push(completed);
+  recordCompletedDeliveryCOD(state, completed);
+}
+
+function recordCompletedDeliveryCOD(state, completion) {
+  const {
+    shipmentcode,
+    deliverytaskcode,
+    deliveryattemptcode,
+    shipperusercode,
+    codamount,
+    amountcollected,
+    collectionmethod,
+    collectedat,
+  } = completion;
+  if (
+    codamount <= 0 ||
+    state.codTransactions.some(
+      (c) => c.shipmentcode === shipmentcode || c.deliveryattemptcode === deliveryattemptcode,
+    )
+  )
+    return;
+  state.codTransactions.push({
+    codtransactioncode: code(state.codTransactions, 'codtransactioncode', 'COD'),
+    shipmentcode,
+    deliverytaskcode,
+    deliveryattemptcode,
+    shipperusercode,
+    amountrequired: codamount,
+    amountcollected,
+    collectionmethod,
+    collectedat,
+    collectionstatus: 'COLLECTED',
+  });
+}
+
+function assignDelivery(state, user, p) {
+  requireRole(user, ['DISPATCH']);
+  const parcel = find(state.parcels, 'parcelcode', p.parcelcode, 'Kiện');
+  requireScope(state, user, parcel);
+  const problem = deliveryBlock(state, parcel);
+  if (problem) throw new Error(problem);
+  const worker = find(state.users, 'usercode', p.shipperusercode, 'Shipper');
+  if (!deliveryShipperMatches(state, worker, parcel))
+    throw new Error('Shipper không hoạt động hoặc không thuộc khu vực và kho giao.');
+  const task = {
+    deliverytaskcode: code(state.deliveryTasks, 'deliverytaskcode', 'GH'),
+    parcelcode: parcel.parcelcode,
+    shipperusercode: worker.usercode,
+    assignedbyusercode: user.usercode,
+    assigneddate: now(),
+    deliveryorder: state.deliveryTasks.length + 1,
+    taskstatus: 'ASSIGNED',
+  };
+  state.deliveryTasks.push(task);
+  event(state, parcel, 'OUT_FOR_DELIVERY', user, `Phân công giao ${task.deliverytaskcode}`);
+  const message = `Đã phân công ${task.deliverytaskcode}.`;
+  const go = `#deliveries/${task.deliverytaskcode}`;
+  return { message, go };
+}
+
+function reassignDelivery(state, user, p) {
+  requireRole(user, ['DISPATCH']);
+  const task = find(state.deliveryTasks, 'deliverytaskcode', p.deliverytaskcode);
+  if (task.taskstatus !== 'ASSIGNED')
+    throw new Error('Chỉ đổi Shipper trước khi nhiệm vụ bắt đầu.');
+  const parcel = find(state.parcels, 'parcelcode', task.parcelcode);
+  requireScope(state, user, parcel);
+  requireActive(state, parcel);
+  const worker = find(state.users, 'usercode', p.shipperusercode);
+  if (!deliveryShipperMatches(state, worker, parcel))
+    throw new Error('Shipper không hoạt động hoặc ngoài khu vực/kho.');
+  task.shipperusercode = worker.usercode;
+  event(
+    state,
+    parcel,
+    parcel.parcelstatus,
+    user,
+    `Đổi Shipper cho ${task.deliverytaskcode}`,
+    false,
+    { eventtype: 'DELIVERY_REASSIGNED' },
+  );
+  const message = 'Đã đổi Shipper.';
+  return { message };
+}
+
+function cancelDelivery(state, user, p) {
+  requireRole(user, ['DISPATCH']);
+  const task = find(state.deliveryTasks, 'deliverytaskcode', p.deliverytaskcode);
+  const parcel = find(state.parcels, 'parcelcode', task.parcelcode);
+  requireScope(state, user, parcel);
+  if (task.taskstatus !== 'ASSIGNED' || parcel.parcelstatus !== 'OUT_FOR_DELIVERY')
+    throw new Error('Chỉ thu hồi nhiệm vụ chưa bắt đầu để kiện về hàng chờ giao.');
+  task.taskstatus = 'CANCELLED';
+  event(
+    state,
+    parcel,
+    'AT_DESTINATION',
+    user,
+    `Thu hồi nhiệm vụ ${task.deliverytaskcode}`,
+    false,
+  );
+  const message = 'Đã thu hồi nhiệm vụ.';
+  return { message };
+}
+
+function startDelivery(state, user, p) {
+  requireRole(user, ['SHIPPER']);
+  const task = find(state.deliveryTasks, 'deliverytaskcode', p.deliverytaskcode);
+  const parcel = find(state.parcels, 'parcelcode', task.parcelcode);
+  requireActive(state, parcel);
+  if (
+    task.shipperusercode !== user.usercode ||
+    task.taskstatus !== 'ASSIGNED' ||
+    parcel.parcelstatus !== 'OUT_FOR_DELIVERY' ||
+    !deliveryShipperMatches(state, user, parcel)
+  )
+    throw new Error('Nhiệm vụ không thuộc phạm vi hoặc đã bắt đầu.');
+  task.taskstatus = 'IN_PROGRESS';
+  const message = 'Đã bắt đầu giao.';
+  return { message };
+}
+
+function deliveryResult(state, user, p) {
+  requireRole(user, ['SHIPPER']);
+  const task = find(state.deliveryTasks, 'deliverytaskcode', p.deliverytaskcode);
+  if (
+    task.shipperusercode !== user.usercode ||
+    !['ASSIGNED', 'IN_PROGRESS'].includes(task.taskstatus)
+  )
+    throw new Error('Nhiệm vụ không thuộc bạn hoặc đã kết thúc.');
+  const parcel = find(state.parcels, 'parcelcode', task.parcelcode);
+  if (parcel.parcelstatus !== 'OUT_FOR_DELIVERY')
+    throw new Error('Kiện chưa ở trạng thái đang giao.');
+  requireActive(state, parcel);
+  if (!deliveryShipperMatches(state, user, parcel))
+    throw new Error('Shipper ngoài khu vực hoặc kho giao.');
+  if (attemptsForParcel(state, parcel.parcelcode).length >= MAX_DELIVERY_ATTEMPTS)
+    throw new Error('Đã đạt giới hạn số lần giao demo.');
+  if (!['SUCCESS', 'FAILED'].includes(p.deliveryresult))
+    throw new Error('Kết quả giao không hợp lệ.');
+  const shipment = shipmentOf(state, parcel);
+  const result = p.deliveryresult;
+  const collected = positive(p.amountcollected || 0, 'Tiền thực thu', true);
+  if (!Number.isSafeInteger(collected))
+    throw new Error('Tiền thực thu phải là số nguyên đồng.');
+  if (result === 'SUCCESS' && !String(p.deliveryproof || '').trim())
+    throw new Error('Giao thành công cần bằng chứng giao.');
+  const alreadyCollected = successfulDeliveryAttempts(state, shipment.shipmentcode).reduce(
+    (n, a) => n + Number(a.amountcollected),
+    0,
+  );
+  if (alreadyCollected + collected > Number(shipment.codamount))
+    throw new Error('Tiền thực thu vượt số COD còn lại.');
+  const remainingParcels = state.parcels.filter(
+    (x) =>
+      x.shipmentcode === shipment.shipmentcode &&
+      x.parcelcode !== parcel.parcelcode &&
+      x.parcelstatus !== 'DELIVERED',
+  );
+  if (
+    result === 'SUCCESS' &&
+    remainingParcels.length === 0 &&
+    alreadyCollected + collected < Number(shipment.codamount)
+  )
+    throw new Error('Thu COD thiếu không thể xác nhận giao thành công cho toàn bộ vận đơn.');
+  if (result === 'FAILED' && !String(p.failurereason || '').trim())
+    throw new Error('Giao thất bại cần lý do.');
+  const row = {
+    deliveryattemptcode: code(state.deliveryAttempts, 'deliveryattemptcode', 'LG'),
+    deliverytaskcode: task.deliverytaskcode,
+    deliverytime: now(),
+    deliveryresult: result,
+    failurereason: result === 'FAILED' ? String(p.failurereason).trim() : '',
+    deliveryproof: p.deliveryproof || '',
+    note: p.note || '',
+    amountcollected: collected,
+    collectionmethod: p.collectionmethod || 'CASH',
+    collectedat: collected ? now() : null,
+    updatedbyusercode: user.usercode,
+  };
+  state.deliveryAttempts.push(row);
+  task.taskstatus = result === 'SUCCESS' ? 'COMPLETED' : 'FAILED';
+  event(
+    state,
+    parcel,
+    result === 'SUCCESS' ? 'DELIVERED' : 'DELIVERY_FAILED',
+    user,
+    result === 'SUCCESS' ? 'Giao thành công' : `Giao không thành công: ${row.failurereason}`,
+  );
+  if (result === 'SUCCESS') completeShipmentDelivery(state, shipment, row);
+  const message =
+    result === 'SUCCESS'
+      ? 'Đã giao thành công; COD được ghi nhận theo vận đơn nếu đủ điều kiện.'
+      : 'Đã lưu lần giao thất bại. Kho đích phải xác nhận nhận lại.';
+  return { message };
+}
+
+export function cashBalanceRemaining(state, cod) {
+  const allocated = state.cashHandovers
+    .flatMap((h) => h.details)
+    .filter((d) => d.codtransactioncode === cod.codtransactioncode)
+    .reduce((total, d) => total + Number(d.allocatedamount), 0);
+  return Number(cod.amountcollected) - allocated;
+}
+
+export function shipmentAlreadySettled(state, shipmentcode, currentSettlement) {
+  return state.settlements.some(
+    (settlement) =>
+      settlement.settlementcode !== currentSettlement &&
+      (['APPROVED', 'PAID'].includes(settlement.settlementstatus) ||
+        (settlement.settlementstatus === 'DISPUTED' && settlement.approvedbyusercode)) &&
+      settlement.details.some((detail) => detail.shipmentcode === shipmentcode),
+  );
+}
+
+function createCash(state, user, p) {
+  requireRole(user, ['SHIPPER']);
+  const selected =
+    p.codtransactioncodes ?? (p.codtransactioncode ? [p.codtransactioncode] : []);
+  if (!Array.isArray(selected) || !selected.length)
+    throw new Error('Chọn ít nhất một giao dịch COD.');
+  if (new Set(selected).size !== selected.length)
+    throw new Error('Danh sách giao dịch COD bị trùng.');
+  const amount = positive(p.amountsubmitted, 'Số tiền nộp');
+  if (!Number.isSafeInteger(amount))
+    throw new Error('Số tiền nộp phải là số nguyên đồng hợp lệ.');
+  const requestkey = String(p.requestkey || '').trim();
+  const existing =
+    requestkey &&
+    state.cashHandovers.find(
+      (h) => h.shipperusercode === user.usercode && h.requestkey === requestkey,
+    );
+  if (existing) {
+    if (
+      existing.amountsubmitted !== amount ||
+      JSON.stringify(existing.requestedcodtransactioncodes) !== JSON.stringify(selected)
+    ) {
+      throw new Error('Lần gửi này đã được dùng cho dữ liệu nộp tiền khác.');
+    }
+    const message = `Lần nộp ${existing.cashhandovercode} đã được ghi nhận.`;
+    const go = `#cash/${existing.cashhandovercode}`;
+    return { message, go };
+  }
+  const balances = selected.map((codtransactioncode) => {
+    const cod = find(
+      state.codTransactions,
+      'codtransactioncode',
+      codtransactioncode,
+      'Giao dịch COD',
+    );
+    if (cod.shipperusercode !== user.usercode) throw new Error('COD không thuộc bạn.');
+    const outstanding = cashBalanceRemaining(state, cod);
+    if (outstanding <= 0)
+      throw new Error(`Giao dịch ${codtransactioncode} đã được phân bổ đủ.`);
+    return { codtransactioncode, outstanding };
+  });
+  const amountrequired = balances.reduce((total, balance) => total + balance.outstanding, 0);
+  const details = [];
+  let remaining = amount;
+  for (const { codtransactioncode, outstanding } of balances) {
+    if (remaining <= 0) break;
+    const allocatedamount = Math.min(remaining, outstanding);
+    details.push({ codtransactioncode, allocatedamount });
+    remaining -= allocatedamount;
+  }
+  const row = {
+    cashhandovercode: code(state.cashHandovers, 'cashhandovercode', 'NT'),
+    shipperusercode: user.usercode,
+    amountrequired,
+    amountsubmitted: amount,
+    submittedat: now(),
+    confirmedbyusercode: null,
+    discrepancyamount: amount - amountrequired,
+    handoverstatus: 'SUBMITTED',
+    details,
+  };
+  if (requestkey) Object.assign(row, { requestkey, requestedcodtransactioncodes: selected });
+  state.cashHandovers.push(row);
+  const message = `Đã ghi nhận lần nộp ${row.cashhandovercode}.`;
+  const go = `#cash/${row.cashhandovercode}`;
+  return { message, go };
+}
+
+function updateIncident(state, user, p) {
+  requireRole(user, ['DISPATCH', 'WAREHOUSE', 'MANAGER']);
+  const row = find(state.incidents, 'incidentcode', p.incidentcode);
+  const parcel = find(state.parcels, 'parcelcode', row.parcelcode);
+  requireScope(state, user, parcel);
+  if (!incidentTransitions[row.incidentstatus]?.includes(p.incidentstatus))
+    throw new Error('Chuyển trạng thái sự cố không hợp lệ.');
+  if (['OPEN', 'IN_PROGRESS'].includes(row.incidentstatus) && p.assignedusercode) {
+    const handler = find(state.users, 'usercode', p.assignedusercode, 'Người xử lý');
+    if (
+      handler.accountstatus !== 'ACTIVE' ||
+      !['DISPATCH', 'WAREHOUSE', 'MANAGER'].includes(handler.role) ||
+      !inScope(state, handler, parcel)
+    )
+      throw new Error('Người xử lý nằm ngoài phạm vi của kiện.');
+    row.assignedusercode = handler.usercode;
+  }
+  if (p.incidentstatus === 'IN_PROGRESS' && !row.assignedusercode)
+    row.assignedusercode = user.usercode;
+  const resolution = String(p.resolution || '').trim() || row.resolution;
+  if (p.incidentstatus === 'RESOLVED' && !resolution)
+    throw new Error('Cần nhập kết quả xử lý.');
+  const confirmedLost = p.confirmlost === true || p.confirmlost === 'true';
+  if (confirmedLost) {
+    if (
+      p.incidentstatus !== 'RESOLVED' ||
+      row.incidenttype !== 'Mất kiện' ||
+      user.role !== 'MANAGER' ||
+      ['DELIVERED', 'RETURNED', 'CANCELLED', 'LOST'].includes(parcel.parcelstatus)
+    )
+      throw new Error('Chỉ Quản lý được xác nhận mất kiện đang xử lý.');
+    state.deliveryTasks
+      .filter((t) => t.parcelcode === parcel.parcelcode && activeDelivery(t))
+      .forEach((t) => {
+        t.taskstatus = 'CANCELLED';
+      });
+    event(state, parcel, 'LOST', user, 'Quản lý xác nhận mất kiện', false);
+  }
+  row.incidentstatus = p.incidentstatus;
+  if (row.incidentstatus !== 'CLOSED') row.resolution = resolution;
+  if (row.incidentstatus === 'RESOLVED') {
+    row.resolvedbyusercode = user.usercode;
+    row.resolvedat = now();
+  }
+  event(
+    state,
+    parcel,
+    parcel.parcelstatus,
+    user,
+    `Sự cố ${row.incidentcode}: ${label(row.incidentstatus)}`,
+    false,
+    { eventtype: 'INCIDENT_UPDATED' },
+  );
+  const message = 'Đã cập nhật sự cố.';
+  return { message };
+}
+
+function cancelReturn(state, user, p) {
+  requireRole(user, ['MANAGER']);
+  const row = find(state.returns, 'returnrequestcode', p.returnrequestcode);
+  const parcel = find(state.parcels, 'parcelcode', row.parcelcode);
+  if (
+    row.returnstatus !== 'APPROVED' ||
+    parcel.parcelstatus !== 'RETURN_APPROVED' ||
+    parcel.currentfacilitycode !== parcel.finalfacilitycode
+  )
+    throw new Error('Chỉ hủy hoàn trước khi kiện rời kho đích.');
+  if (
+    state.trips.some(
+      (t) =>
+        ['PLANNED', 'READY', 'DEPARTED'].includes(t.tripstatus) &&
+        t.parcels.some(
+          (x) => x.parcelcode === parcel.parcelcode && x.parceltripstatus !== 'REMOVED',
+        ),
+    )
+  )
+    throw new Error('Cần gỡ kiện khỏi chuyến hoàn trước khi hủy.');
+  row.returnstatus = 'CANCELLED';
+  event(
+    state,
+    parcel,
+    'AT_DESTINATION',
+    user,
+    'Quản lý hủy hoàn trước khi kiện rời kho đích',
+    false,
+  );
+  const message = 'Đã hủy yêu cầu hoàn.';
+  return { message };
+}
+
+function recordWarehouseReturn(state, parcel, receipt) {
+  const task = state.deliveryTasks.findLast(
+    (item) => item.parcelcode === parcel.parcelcode && item.taskstatus === 'FAILED',
+  );
+  if (!task || !state.deliveryAttempts.some(
+    (attempt) => attempt.deliverytaskcode === task.deliverytaskcode && attempt.deliveryresult === 'FAILED',
+  )) {
+    throw new Error('Thiếu lần giao thất bại để xác nhận nhận lại.');
+  }
+  task.returnedtofacilityat = receipt.receivedat;
+  task.returnedtofacilitybyusercode = receipt.confirmedbyusercode;
+}
+
+export function canViewReturn(state, user, request) {
+  const parcel = state.parcels.find((item) => item.parcelcode === request.parcelcode);
+  return inScope(state, user, parcel) ||
+    (user.role === 'WAREHOUSE' && request.returnstatus === 'IN_TRANSIT' &&
+      user.facilities.includes(request.returnfacilitycode));
 }
 
 export function perform(current, user, action, payload = {}) {
@@ -227,43 +701,11 @@ export function perform(current, user, action, payload = {}) {
       if (task.assignedusercode !== user.usercode || task.taskstatus !== 'PICKED_UP' || task.handoverstatus !== 'PENDING') throw new Error('Chưa đủ điều kiện bàn giao.');
       task.handoverstatus = 'HANDED_OVER'; task.handoverat = now(); message = 'Đã bàn giao; chờ kho kiểm đếm.'; break;
     }
-    case 'assignDelivery': {
-      requireRole(user, ['DISPATCH']); parcel = find(state.parcels, 'parcelcode', p.parcelcode, 'Kiện'); requireScope(state, user, parcel); requireActive(state, parcel);
-      if (state.trips.some(t => t.tripstatus !== 'CANCELLED' && t.parcels.some(x => x.parcelcode === parcel.parcelcode && ['ASSIGNED', 'LOADED'].includes(x.parceltripstatus)))) throw new Error('Kiện còn thuộc chuyến vận tải; kho cần dỡ và điều phối bỏ khỏi chuyến trước khi phân công giao.');
-      if (parcel.parcelstatus !== 'AT_DESTINATION' || parcel.currentfacilitycode !== parcel.finalfacilitycode) throw new Error('Chỉ phân công sau khi kho đích đã nhận thực tế.');
-      if (state.deliveryTasks.some(t => t.parcelcode === parcel.parcelcode && ['ASSIGNED', 'IN_PROGRESS'].includes(t.taskstatus))) throw new Error('Kiện đã có nhiệm vụ giao đang hoạt động.');
-      if (state.returns.some(r => r.parcelcode === parcel.parcelcode && !['REJECTED', 'CANCELLED'].includes(r.returnstatus))) throw new Error('Kiện đang trong luồng hoàn hàng.');
-      const worker = find(state.users, 'usercode', p.shipperusercode, 'Shipper'); shipment = shipmentOf(state, parcel);
-      if (worker.accountstatus !== 'ACTIVE' || worker.role !== 'SHIPPER' || !worker.areas.includes(shipment.deliveryprovincecode) || !worker.facilities.includes(parcel.finalfacilitycode)) throw new Error('Shipper không hoạt động hoặc không thuộc khu vực và kho giao.');
-      task = { deliverytaskcode: code(state.deliveryTasks, 'deliverytaskcode', 'GH'), parcelcode: parcel.parcelcode, shipperusercode: worker.usercode, assignedbyusercode: user.usercode, assigneddate: now(), deliveryorder: state.deliveryTasks.length + 1, taskstatus: 'ASSIGNED' };
-      state.deliveryTasks.push(task); event(state, parcel, 'OUT_FOR_DELIVERY', user, `Phân công giao ${task.deliverytaskcode}`);
-      message = `Đã phân công ${task.deliverytaskcode}.`; go = '#deliveries'; break;
-    }
-    case 'reassignDelivery': {
-      requireRole(user, ['DISPATCH']); task = find(state.deliveryTasks, 'deliverytaskcode', p.deliverytaskcode);
-      if (!['ASSIGNED', 'IN_PROGRESS'].includes(task.taskstatus)) throw new Error('Nhiệm vụ đã kết thúc.');
-      parcel = find(state.parcels, 'parcelcode', task.parcelcode); requireScope(state, user, parcel); shipment = shipmentOf(state, parcel);
-      const worker = find(state.users, 'usercode', p.shipperusercode);
-      if (worker.accountstatus !== 'ACTIVE' || worker.role !== 'SHIPPER' || !worker.areas.includes(shipment.deliveryprovincecode) || !worker.facilities.includes(parcel.finalfacilitycode)) throw new Error('Shipper không hoạt động hoặc ngoài khu vực/kho.');
-      task.shipperusercode = worker.usercode; message = 'Đã đổi Shipper.'; break;
-    }
-    case 'deliveryResult': {
-      requireRole(user, ['SHIPPER']); task = find(state.deliveryTasks, 'deliverytaskcode', p.deliverytaskcode);
-      if (task.shipperusercode !== user.usercode || !['ASSIGNED', 'IN_PROGRESS'].includes(task.taskstatus)) throw new Error('Nhiệm vụ không thuộc bạn hoặc đã kết thúc.');
-      parcel = find(state.parcels, 'parcelcode', task.parcelcode); if (parcel.parcelstatus !== 'OUT_FOR_DELIVERY') throw new Error('Kiện chưa ở trạng thái đang giao.');
-      shipment = shipmentOf(state, parcel); const result = p.deliveryresult === 'SUCCESS' ? 'SUCCESS' : 'FAILED';
-      const collected = positive(p.amountcollected || 0, 'Tiền thực thu', true);
-      if (result === 'SUCCESS' && !String(p.deliveryproof || '').trim()) throw new Error('Giao thành công cần bằng chứng giao.');
-      const alreadyCollected = state.deliveryAttempts.filter(a => a.deliveryresult === 'SUCCESS' && state.deliveryTasks.some(t => t.deliverytaskcode === a.deliverytaskcode && state.parcels.some(x => x.parcelcode === t.parcelcode && x.shipmentcode === shipment.shipmentcode))).reduce((n,a) => n + Number(a.amountcollected), 0);
-      const remainingParcels = state.parcels.filter(x => x.shipmentcode === shipment.shipmentcode && x.parcelcode !== parcel.parcelcode && x.parcelstatus !== 'DELIVERED');
-      if (result === 'SUCCESS' && remainingParcels.length === 0 && alreadyCollected + collected < Number(shipment.codamount)) throw new Error('Thu COD thiếu không thể xác nhận giao thành công cho toàn bộ vận đơn.');
-      if (result === 'FAILED' && !String(p.failurereason || '').trim()) throw new Error('Giao thất bại cần lý do.');
-      row = { deliveryattemptcode: code(state.deliveryAttempts, 'deliveryattemptcode', 'LG'), deliverytaskcode: task.deliverytaskcode, deliverytime: now(), deliveryresult: result, failurereason: result === 'FAILED' ? String(p.failurereason).trim() : '', deliveryproof: p.deliveryproof || '', note: p.note || '', amountcollected: collected, collectionmethod: p.collectionmethod || 'CASH', collectedat: collected ? now() : null, updatedbyusercode: user.usercode };
-      state.deliveryAttempts.push(row); task.taskstatus = result === 'SUCCESS' ? 'COMPLETED' : 'FAILED';
-      event(state, parcel, result === 'SUCCESS' ? 'DELIVERED' : 'DELIVERY_FAILED', user, result === 'SUCCESS' ? 'Giao thành công' : `Giao không thành công: ${row.failurereason}`);
-      if (result === 'SUCCESS') codAfterDelivery(state, shipment, task, row);
-      message = result === 'SUCCESS' ? 'Đã giao thành công; COD được ghi nhận theo vận đơn nếu đủ điều kiện.' : 'Đã lưu lần giao thất bại. Kho đích phải xác nhận nhận lại.'; break;
-    }
+    case 'assignDelivery': ({ message, go } = assignDelivery(state, user, p)); break;
+    case 'reassignDelivery': ({ message } = reassignDelivery(state, user, p)); break;
+    case 'startDelivery': ({ message } = startDelivery(state, user, p)); break;
+    case 'cancelDelivery': ({ message } = cancelDelivery(state, user, p)); break;
+    case 'deliveryResult': ({ message } = deliveryResult(state, user, p)); break;
     case 'createReturn': {
       requireRole(user, ['SHOP', 'DISPATCH', 'MANAGER']); parcel = find(state.parcels, 'parcelcode', p.parcelcode); requireScope(state, user, parcel);
       if (parcel.parcelstatus !== 'AT_DESTINATION') throw new Error('Yêu cầu hoàn chỉ được tạo khi kiện ở kho đích.');
@@ -280,7 +722,12 @@ export function perform(current, user, action, payload = {}) {
       parcel = find(state.parcels, 'parcelcode', row.parcelcode);
       if (parcel.parcelstatus !== 'AT_DESTINATION') throw new Error('Kiện phải ở kho đích để duyệt hoàn.');
       row.returnstatus = p.decision === 'APPROVED' ? 'APPROVED' : 'REJECTED'; row.approvedbyusercode = user.usercode; row.approvedat = now();
-      if (row.returnstatus === 'APPROVED') event(state, parcel, 'RETURN_APPROVED', user, 'Quản lý đã duyệt yêu cầu hoàn', false);
+      if (row.returnstatus === 'APPROVED') {
+        for (const delivery of state.deliveryTasks.filter((item) => item.parcelcode === parcel.parcelcode && activeDelivery(item))) {
+          delivery.taskstatus = 'CANCELLED';
+        }
+        event(state, parcel, 'RETURN_APPROVED', user, 'Quản lý đã duyệt yêu cầu hoàn', false);
+      }
       message = row.returnstatus === 'APPROVED' ? 'Đã duyệt hoàn.' : 'Đã từ chối yêu cầu hoàn.'; break;
     }
     case 'createIncident': {
@@ -289,24 +736,8 @@ export function perform(current, user, action, payload = {}) {
       row = { incidentcode: code(state.incidents, 'incidentcode', 'SC'), parcelcode: parcel.parcelcode, incidenttype: p.incidenttype || 'Khác', description: p.description.trim(), reportedbyusercode: user.usercode, reportedat: now(), assignedusercode: p.assignedusercode || null, incidentstatus: 'OPEN', resolution: '', blocksflow: p.blocksflow === true || p.blocksflow === 'true' };
       state.incidents.push(row); message = `Đã báo sự cố ${row.incidentcode}.`; go = '#incidents'; break;
     }
-    case 'updateIncident': {
-      requireRole(user, ['DISPATCH', 'WAREHOUSE', 'MANAGER']); row = find(state.incidents, 'incidentcode', p.incidentcode); parcel = find(state.parcels, 'parcelcode', row.parcelcode); requireScope(state, user, parcel);
-      if (!['OPEN', 'IN_PROGRESS', 'RESOLVED'].includes(row.incidentstatus)) throw new Error('Sự cố đã đóng.');
-      row.incidentstatus = p.incidentstatus; row.resolution = String(p.resolution || '').trim();
-      if (['RESOLVED', 'CLOSED'].includes(row.incidentstatus) && !row.resolution) throw new Error('Cần nhập kết quả xử lý.');
-      if (['RESOLVED', 'CLOSED'].includes(row.incidentstatus)) { row.resolvedbyusercode = user.usercode; row.resolvedat = now(); }
-      message = 'Đã cập nhật sự cố.'; break;
-    }
-    case 'createCash': {
-      requireRole(user, ['SHIPPER']); const cod = find(state.codTransactions, 'codtransactioncode', p.codtransactioncode, 'Giao dịch COD');
-      if (cod.shipperusercode !== user.usercode) throw new Error('COD không thuộc bạn.');
-      const allocated = state.cashHandovers.flatMap(h => h.details).filter(d => d.codtransactioncode === cod.codtransactioncode).reduce((n, d) => n + Number(d.allocatedamount), 0);
-      const outstanding = cod.amountcollected - allocated;
-      const amount = positive(p.amountsubmitted, 'Số tiền nộp');
-      if (outstanding <= 0) throw new Error('Giao dịch COD này đã được phân bổ đủ.');
-      row = { cashhandovercode: code(state.cashHandovers, 'cashhandovercode', 'NT'), shipperusercode: user.usercode, amountrequired: outstanding, amountsubmitted: amount, submittedat: now(), confirmedbyusercode: null, discrepancyamount: amount - outstanding, handoverstatus: 'SUBMITTED', details: [{ codtransactioncode: cod.codtransactioncode, allocatedamount: Math.min(amount, outstanding) }] };
-      state.cashHandovers.push(row); message = `Đã ghi nhận lần nộp ${row.cashhandovercode}.`; go = '#cash'; break;
-    }
+    case 'updateIncident': ({ message } = updateIncident(state, user, p)); break;
+    case 'createCash': ({ message, go } = createCash(state, user, p)); break;
     case 'confirmCash': {
       requireRole(user, ['ACCOUNTANT']); row = find(state.cashHandovers, 'cashhandovercode', p.cashhandovercode);
       if (row.handoverstatus !== 'SUBMITTED') throw new Error('Khoản nộp đã được xử lý.');
@@ -319,7 +750,10 @@ export function perform(current, user, action, payload = {}) {
       if (!selected.length) throw new Error('Chọn ít nhất một vận đơn.');
       const details = selected.map(c => { const s = find(state.shipments, 'shipmentcode', c, 'Vận đơn');
         if (s.shopcode !== p.shopcode) throw new Error(`${c} không thuộc Shop đã chọn.`);
-        if (state.settlements.some(x => !['DRAFT', 'CANCELLED'].includes(x.settlementstatus) && x.details.some(d => d.shipmentcode === c))) throw new Error(`${c} đã nằm trong đợt đối soát đã chốt.`);
+        if (shipmentAlreadySettled(state, c) || state.settlements.some(
+          item => item.settlementstatus === 'PENDING_APPROVAL' &&
+            item.details.some(detail => detail.shipmentcode === c),
+        )) throw new Error(`${c} đã nằm trong đợt đối soát đã chốt.`);
         if (!['DELIVERED', 'COMPLETED_MIXED'].includes(shipmentStatus(state, c))) throw new Error(`${c} chưa hoàn tất giao để đối soát.`);
         const cod = state.codTransactions.find(x => x.shipmentcode === c);
         return { shipmentcode: c, codtransactioncode: cod?.codtransactioncode || null, codincludedamount: cod?.amountcollected || 0,
@@ -337,7 +771,7 @@ export function perform(current, user, action, payload = {}) {
     case 'approveSettlement': {
       requireRole(user, ['MANAGER']); row = find(state.settlements, 'settlementcode', p.settlementcode);
       if (row.settlementstatus !== 'PENDING_APPROVAL') throw new Error('Đợt này chưa chờ duyệt.');
-      if (row.details.some(d => state.settlements.some(x => x.settlementcode !== row.settlementcode && ['APPROVED', 'PAID'].includes(x.settlementstatus) && x.details.some(y => y.shipmentcode === d.shipmentcode)))) throw new Error('Một vận đơn đã nằm trong đợt đối soát khác đã chốt.');
+      if (row.details.some(d => shipmentAlreadySettled(state, d.shipmentcode, row.settlementcode))) throw new Error('Một vận đơn đã nằm trong đợt đối soát khác đã chốt.');
       row.settlementstatus = 'APPROVED'; row.approvedbyusercode = user.usercode; row.approvedat = now(); message = 'Đã duyệt đối soát.'; break;
     }
     case 'markSettlementPaid': {

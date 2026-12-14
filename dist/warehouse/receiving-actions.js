@@ -140,6 +140,7 @@ function receiveFailedDelivery(state,user,p) {
   if(!task) throw new Error('Không tìm thấy nhiệm vụ giao thất bại.');
   parcel.currentfacilitycode=parcel.finalfacilitycode;
   task.returnedtofacilityat=new Date().toISOString(); task.returnedtofacilitybyusercode=user.usercode;
+  state.receipts.push({warehousereceiptcode:nextCode(state.receipts,'warehousereceiptcode','PN'),parcelcode:parcel.parcelcode,facilitycode:parcel.finalfacilitycode,pickuptaskcode:null,tripcode:null,deliverytaskcode:task.deliverytaskcode,confirmedbyusercode:user.usercode,receivedat:task.returnedtofacilityat,parcelcondition:parcel.parcelcondition,reconciliationresult:'MATCHED',discrepancydescription:'Nhận lại sau giao thất bại'});
   recordEvent(state,parcel,'AT_DESTINATION',user,'Kho đích đã kiểm đếm và nhận lại kiện giao thất bại',{eventtype:'DELIVERY_RETURN_RECEIVED'});
   return {message:'Đã xác nhận nhận lại kiện tại kho đích.'};
 }
