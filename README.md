@@ -2,6 +2,14 @@
 
 Bản web một trang dựng theo tài liệu `NELMS_Dac_ta_he_thong_va_huong_dan_xay_dung_UI.md`. Có các vai trò Shop, Nhân viên lấy hàng, Nhân viên kho, Điều phối, Shipper, Kế toán, Quản lý, Quản trị và trang tra cứu công khai.
 
+## Các bản trong repository
+
+- `dist/` là bản web tĩnh đang dùng, kết hợp module kho/vận tải của Hiếu và giao hàng/COD của Hùng. Đây là bản chạy bằng `serve.cmd`.
+- `src/` là bản giao diện React riêng. Chạy bằng `npm ci` rồi `npm run dev`; build ra `build/`. Bản này có logic nghiệp vụ riêng và chưa dùng module kho/vận tải mới trong `dist/`.
+- `FAMI-Ship-product/` lưu bản giao hàng, hoàn hàng và sự cố của Sang cùng schema nháp và bộ kiểm thử. Đây là bản demo độc lập, chưa nối vào hai bản trên.
+
+Các nhánh được gộp vào lịch sử Git nhưng ba bản chưa thành một ứng dụng duy nhất. Chạy từng bộ kiểm thử theo phần tương ứng trước khi chọn bản để phát triển tiếp.
+
 ## Chạy tại máy
 
 ```powershell
@@ -16,10 +24,11 @@ python -m http.server 4173 --directory dist
 
 Mở `http://localhost:4173`. Chọn tài khoản mẫu trên màn hình đăng nhập; mật khẩu chung `demo123`. Dữ liệu thao tác được lưu trong `localStorage` của trình duyệt.
 
-Toàn bộ tệp kiểm thử nằm trong `tests/`. Chạy tất cả từ thư mục `Code/fami-ship`:
+Kiểm thử bản web tĩnh trong `tests/` và luồng giao hàng/COD:
 
 ```powershell
 node --test tests/*.mjs
+node delivery-tests.mjs
 ```
 
 Các kế hoạch, báo cáo review và log cũ trong `docs/superpowers/plans/` giữ đường dẫn tại thời điểm ghi nhận; tệp kiểm thử hiện nằm trong `tests/`.
@@ -75,4 +84,4 @@ Kiểm thử dashboard: số liệu seed, đơn nhiều kiện, giờ Việt Nam
 - Điều phối phân công và thu hồi nhiệm vụ chưa bắt đầu. Shipper có thể bắt đầu giao và xem các lần giao của kiện. Kho nhận lại qua phiếu tiếp nhận và nhiệm vụ cũ lưu người, thời điểm xác nhận. Demo giới hạn ba lần giao mỗi kiện.
 - Quản lý có thể hủy hoàn đã duyệt trước khi kiện rời kho đích. Kho nhận hoàn xem được yêu cầu đang chuyển đến kho mình. Chỉ bàn giao đã xác nhận mới hoàn tất yêu cầu.
 - Demo ghi sự kiện giao đủ và xử lý COD trong trình duyệt. Shipper được chọn nhiều giao dịch còn dư cho một phiếu nộp; phân bổ theo thứ tự hiển thị. Báo cáo cộng số phân bổ đã được Kế toán xác nhận trong phạm vi.
-- Chạy kiểm thử hồi quy bằng `node tests.mjs`, `node dashboard-tests.mjs` và `node delivery-tests.mjs`. Ứng dụng vẫn chạy trực tiếp từ `dist/` qua máy chủ tĩnh.
+- Chạy kiểm thử bản tĩnh bằng `node --test tests/*.mjs` và `node delivery-tests.mjs`. Kiểm thử bản React bằng `npm test`; kiểm thử bản Sang từ `FAMI-Ship-product/` theo hướng dẫn trong thư mục đó.

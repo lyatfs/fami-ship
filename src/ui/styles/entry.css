@@ -1,0 +1,134 @@
+.entry-layout {
+  min-height: 100dvh;
+}
+
+.public-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px max(var(--gutter), calc((100% - 1080px) / 2));
+  background: var(--surface);
+  border-bottom: 1px solid var(--stroke);
+}
+
+.entry-link {
+  font-weight: 600;
+}
+
+.login-wrap {
+  display: grid;
+  grid-template-columns: minmax(230px, 0.85fr) minmax(290px, 1fr);
+  max-width: 880px;
+  width: calc(100% - var(--gutter) * 2);
+  margin: clamp(32px, 11vh, 108px) auto 32px;
+}
+
+.login-side {
+  padding: 42px clamp(22px, 3.5vw, 52px);
+  background: var(--surface-sunken);
+  color: var(--text-strong);
+  border-radius: 8px 0 0 8px;
+}
+
+.login-side h2 {
+  font-size: 21px;
+}
+
+.login-stations {
+  margin: 31px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.login-stations li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding-block: 13px;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.login-stations svg {
+  color: var(--accent);
+}
+
+.login-main,
+.public-card {
+  background: var(--surface);
+  border: 1px solid var(--stroke);
+}
+
+.login-main {
+  padding: 40px clamp(22px, 4.5vw, 58px);
+  border-left: 0;
+  border-radius: 0 8px 8px 0;
+}
+
+.login-main > p {
+  margin-top: 8px;
+  color: var(--text-muted);
+}
+
+.entry-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 24px;
+}
+
+.entry-form button[type='submit'] {
+  min-height: 40px;
+}
+
+.login-note,
+.sample-note {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--stroke);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.login-note > span {
+  display: block;
+  margin-top: 4px;
+}
+
+.login-note code {
+  margin-left: 5px;
+  color: var(--text);
+  font-weight: 650;
+}
+
+.public-main {
+  max-width: 1080px;
+  padding: 34px var(--gutter);
+  margin: 0 auto;
+}
+
+.public-card {
+  max-width: 490px;
+  padding: clamp(18px, 4vw, 32px);
+  margin: auto;
+  border-radius: 8px;
+}
+
+.public-result {
+  margin-top: 22px;
+}
+
+@media (max-width: 620px) {
+  .login-wrap {
+    display: block;
+  }
+
+  .login-side {
+    display: none;
+  }
+
+  .login-main {
+    border: 1px solid var(--stroke);
+    border-radius: 8px;
+    padding-block: 26px;
+  }
+}

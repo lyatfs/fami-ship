@@ -1,0 +1,66 @@
+.fami-provider .field :is(.fami-input, .fami-select, .fami-textarea),
+.fami-dialog .field :is(.fami-input, .fami-select, .fami-textarea) {
+  width: 100%;
+}
+
+.fami-provider .field .fami-input > input,
+.fami-provider .field .fami-textarea > textarea,
+.fami-dialog .field .fami-input > input,
+.fami-dialog .field .fami-textarea > textarea {
+  border: 0;
+  background: transparent;
+  min-height: 36px;
+  padding: 0 var(--space-2);
+}
+
+.fami-dialog .field .fami-textarea > textarea {
+  min-height: 78px;
+  padding: var(--space-2);
+}
+
+.fami-dialog :is(.fami-input, .fami-select, .fami-textarea) :is(input, select, textarea):focus,
+.fami-provider
+  :is(.fami-input, .fami-select, .fami-textarea)
+  :is(input, select, textarea):focus {
+  outline: none;
+}
+
+.fami-dialog {
+  width: min(670px, calc(100vw - 28px));
+  max-width: none;
+}
+
+.fami-dialog.wide {
+  width: min(880px, calc(100vw - 28px));
+}
+
+.fami-dialog .fui-DialogContent {
+  max-height: min(70dvh, 670px);
+  overflow: auto;
+  padding: 2px 2px var(--space-3);
+}
+
+.fami-dialog .fui-DialogActions {
+  padding-top: var(--space-3);
+}
+
+.fami-provider .data-table {
+  border-spacing: 0;
+}
+
+.fami-provider button.btn.primary,
+.fami-dialog button.btn.primary {
+  background: var(--colorBrandBackground);
+  color: var(--colorNeutralForegroundOnBrand);
+}
+
+.fami-provider button.btn.primary:hover:not(:disabled),
+.fami-dialog button.btn.primary:hover:not(:disabled) {
+  background: var(--colorBrandBackgroundHover);
+}
+
+.fami-provider .field .fami-select > select,
+.fami-dialog .field .fami-select > select {
+  min-inline-size: 0;
+  inline-size: 100%;
+}

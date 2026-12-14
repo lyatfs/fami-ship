@@ -1,0 +1,25 @@
+{
+  "name": "fami-ship",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node tests.mjs && node dashboard-tests.mjs && node react-delivery-tests.mjs && node fixture-tests.mjs",
+    "format": "prettier --write src index.html vite.config.js package.json",
+    "format:check": "prettier --check src index.html vite.config.js package.json"
+  },
+  "dependencies": {
+    "@fluentui/react-components": "^9",
+    "motion": "^12",
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5",
+    "prettier": "3.6.2",
+    "vite": "^7"
+  }
+}
