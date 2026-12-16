@@ -10,6 +10,8 @@ python -m http.server 4173 --directory dist
 
 Mở `http://localhost:4173`. Chọn tài khoản mẫu trên màn hình đăng nhập; mật khẩu chung `demo123`. Dữ liệu thao tác được lưu trong `localStorage` của trình duyệt.
 
+Backend (API + PostgreSQL, dữ liệu mẫu đầy đủ) nằm trong thư mục [`backend/`](backend/README.md), có hướng dẫn cho Windows và Linux.
+
 Kiểm tra logic nghiệp vụ:
 
 ```powershell
