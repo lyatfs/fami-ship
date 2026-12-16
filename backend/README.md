@@ -169,6 +169,14 @@ Mật khẩu chung: `demo123`.
 | `Error: listen EADDRINUSE :::3000` | Cổng 3000 đang bận, đổi `PORT` trong `.env` |
 | `npm test` báo không tìm thấy file test | Cần Node.js 22 trở lên (`node -v`) |
 
+## Lưu ý
+
+- **Chưa bật CORS.** Nếu giao diện chạy ở cổng khác (vd. `http://localhost:4173`) và gọi thẳng `http://localhost:3000/api`, trình duyệt sẽ chặn. Khi nối frontend cần một trong hai cách: thêm middleware CORS (gói `cors`) cho origin của frontend, hoặc cho frontend gọi qua proxy cùng origin (vd. `server.proxy` của Vite trỏ `/api` về `http://localhost:3000`).
+- **Đổi `JWT_SECRET`** khi chạy ở môi trường thật; giá trị mặc định `change-me` chỉ dùng để demo.
+- **PostgreSQL không tự chạy khi khởi động máy.** Mỗi lần dùng phải bật Docker Desktop / `docker compose up -d db` (hoặc service PostgreSQL ở cách B) trước khi `npm run dev`.
+- **Lỗi 409 "Dữ liệu đang được cập nhật, vui lòng thử lại."** là xung đột khi hai người cùng sửa một dữ liệu; frontend nên cho thử lại.
+- **Dashboard và báo cáo** đọc toàn bộ dữ liệu mỗi lần gọi: ổn với dữ liệu demo, cần tối ưu nếu lên vài nghìn kiện. Các chỗ khác với giao diện demo xem [docs/deviations.md](docs/deviations.md).
+
 ## Tài liệu
 
 - [docs/api.md](docs/api.md): toàn bộ endpoint và ánh xạ từ các thao tác `perform()` của giao diện.
