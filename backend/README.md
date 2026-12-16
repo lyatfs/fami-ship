@@ -1,6 +1,6 @@
 # FAMI Ship Backend
 
-REST API và cơ sở dữ liệu PostgreSQL cho FAMI Ship. Nghiệp vụ chuyển từ `../dist/core.js`; dữ liệu mẫu (Cửa hàng An Nhiên, Nhà sách Mộc, …) nạp nguyên văn từ `../dist/data.js`.
+REST API và cơ sở dữ liệu PostgreSQL cho FAMI Ship. Nghiệp vụ chuyển từ `../dist/core.js`; dữ liệu mẫu (Cửa hàng An Nhiên, Nhà sách Mộc, …) chép nguyên văn từ `../dist/data.js` vào `seed/demo-data.js`.
 
 - Node.js + Express 5 + PostgreSQL 16, SQL viết tay (thư mục `migrations/`).
 - API chạy ở `http://localhost:3000/api`, xem [docs/api.md](docs/api.md).
@@ -23,7 +23,7 @@ Chỉ cần **một** trong hai cách A hoặc B.
 
 **Cách A: Docker Desktop**
 
-1. Cài [Docker Desktop](https://www.docker.com/products/docker-desktop/) rồi mở nó lên (biểu tượng cá voi chuyển xanh là sẵn sàng).
+1. Cài [Docker Desktop](https://www.docker.com/products/docker-desktop/) (bộ cài tự bật WSL 2 nếu máy chưa có, có thể phải khởi động lại máy) rồi mở nó lên. Biểu tượng cá voi chuyển xanh là sẵn sàng.
 2. Trong thư mục `backend`:
 
    ```powershell
@@ -34,7 +34,7 @@ Chỉ cần **một** trong hai cách A hoặc B.
 
 **Cách B: Cài PostgreSQL trực tiếp**
 
-1. Tải bộ cài PostgreSQL 16 tại [postgresql.org/download/windows](https://www.postgresql.org/download/windows/) (hoặc `winget install PostgreSQL.PostgreSQL.16`). Ghi nhớ mật khẩu user `postgres`, cổng mặc định **5432**.
+1. Tải bộ cài PostgreSQL 16 tại [postgresql.org/download/windows](https://www.postgresql.org/download/windows/). Ghi nhớ mật khẩu user `postgres`, cổng mặc định **5432**.
 2. Mở **SQL Shell (psql)** từ menu Start (hoặc pgAdmin → Query Tool), đăng nhập bằng `postgres`, chạy:
 
    ```sql
@@ -82,13 +82,13 @@ sudo systemctl start docker          # Docker không tự chạy khi khởi đ�
 sudo docker compose up -d db         # cổng 5433, tự tạo fami_ship và fami_ship_test
 ```
 
-Docker để ở chế độ không tự chạy khi khởi động (`docker.service`, `docker.socket`, `containerd.service` đều disabled). Muốn tắt chế độ tự chạy trên một máy mới:
+Bỏ `sudo` ở lệnh `docker compose` nếu tài khoản đã thuộc nhóm `docker`.
+
+Máy dùng để phát triển đặt Docker ở chế độ không tự chạy khi khởi động (`docker.service`, `docker.socket`, `containerd.service` đều disabled). Muốn đặt giống vậy trên máy khác:
 
 ```bash
 sudo systemctl disable --now docker.socket docker.service containerd.service
 ```
-
-(Bỏ `sudo` nếu tài khoản đã thuộc nhóm `docker`.)
 
 **Cách B: Cài trực tiếp**
 
@@ -174,6 +174,8 @@ Mật khẩu chung: `demo123`.
 | `database "fami_ship_test" does not exist` khi `npm test` | Tạo thêm DB test như hướng dẫn cách B; với Docker, xoá volume cũ rồi chạy lại: `docker compose down -v` → `docker compose up -d db` |
 | `Error: listen EADDRINUSE :::3000` | Cổng 3000 đang bận, đổi `PORT` trong `.env` |
 | `npm test` báo không tìm thấy file test | Cần Node.js 22 trở lên (`node -v`) |
+| PowerShell: `npm.ps1 cannot be loaded because running scripts is disabled` | Chạy một lần `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, hoặc gõ `npm.cmd` thay cho `npm` |
+| Windows: `docker: command not found` / `error during connect` | Docker Desktop chưa mở hoặc chưa sẵn sàng; mở lại và đợi biểu tượng cá voi chuyển xanh |
 
 ## Lưu ý
 
