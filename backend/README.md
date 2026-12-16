@@ -66,7 +66,7 @@ Invoke-RestMethod http://localhost:3000/api/shipments -Headers @{ Authorization 
 ### 3. Tắt
 
 - Dừng API: `Ctrl + C` trong cửa sổ đang chạy `npm run dev`.
-- Cách A: `docker compose stop` (dữ liệu vẫn giữ trong volume; `docker compose down -v` mới xoá hẳn).
+- Cách A: `docker compose stop` (dữ liệu vẫn giữ trong volume; `docker compose down -v` mới xoá hẳn). Muốn tắt hẳn Docker thì thoát Docker Desktop (chuột phải biểu tượng cá voi → Quit). Để Docker Desktop không tự mở khi bật máy: Settings → General → bỏ chọn *Start Docker Desktop when you sign in*.
 - Cách B: PostgreSQL chạy dạng Windows service; muốn tắt thì vào **Services** → `postgresql-x64-16` → Stop.
 
 ---
@@ -78,8 +78,14 @@ Invoke-RestMethod http://localhost:3000/api/shipments -Headers @{ Authorization 
 **Cách A: Docker**
 
 ```bash
-sudo systemctl start docker          # nếu Docker chưa chạy
+sudo systemctl start docker          # Docker không tự chạy khi khởi động máy, bật tay mỗi lần dùng
 sudo docker compose up -d db         # cổng 5433, tự tạo fami_ship và fami_ship_test
+```
+
+Docker để ở chế độ không tự chạy khi khởi động (`docker.service`, `docker.socket`, `containerd.service` đều disabled). Muốn tắt chế độ tự chạy trên một máy mới:
+
+```bash
+sudo systemctl disable --now docker.socket docker.service containerd.service
 ```
 
 (Bỏ `sudo` nếu tài khoản đã thuộc nhóm `docker`.)
@@ -114,8 +120,8 @@ curl -s localhost:3000/api/shipments -H "Authorization: Bearer $TOKEN"
 ### 3. Tắt
 
 ```bash
-sudo docker compose stop             # Cách A
-sudo systemctl stop docker           # tắt hẳn Docker nếu muốn
+sudo docker compose stop             # Cách A: dừng PostgreSQL, dữ liệu vẫn giữ
+sudo systemctl stop docker.socket docker.service containerd.service   # tắt hẳn Docker
 sudo systemctl stop postgresql       # Cách B
 ```
 
@@ -173,7 +179,7 @@ Mật khẩu chung: `demo123`.
 
 - **Chưa bật CORS.** Nếu giao diện chạy ở cổng khác (vd. `http://localhost:4173`) và gọi thẳng `http://localhost:3000/api`, trình duyệt sẽ chặn. Khi nối frontend cần một trong hai cách: thêm middleware CORS (gói `cors`) cho origin của frontend, hoặc cho frontend gọi qua proxy cùng origin (vd. `server.proxy` của Vite trỏ `/api` về `http://localhost:3000`).
 - **Đổi `JWT_SECRET`** khi chạy ở môi trường thật; giá trị mặc định `change-me` chỉ dùng để demo.
-- **PostgreSQL không tự chạy khi khởi động máy.** Mỗi lần dùng phải bật Docker Desktop / `docker compose up -d db` (hoặc service PostgreSQL ở cách B) trước khi `npm run dev`.
+- **PostgreSQL không tự chạy khi khởi động máy.** Mỗi lần dùng phải bật Docker (Windows: mở Docker Desktop; Linux: `sudo systemctl start docker`) rồi `docker compose up -d db`, hoặc bật service PostgreSQL ở cách B, trước khi `npm run dev`. Container không đặt `restart`, nên tắt Docker là PostgreSQL tắt theo.
 - **Lỗi 409 "Dữ liệu đang được cập nhật, vui lòng thử lại."** là xung đột khi hai người cùng sửa một dữ liệu; frontend nên cho thử lại.
 - **Dashboard và báo cáo** đọc toàn bộ dữ liệu mỗi lần gọi: ổn với dữ liệu demo, cần tối ưu nếu lên vài nghìn kiện. Các chỗ khác với giao diện demo xem [docs/deviations.md](docs/deviations.md).
 
