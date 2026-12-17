@@ -7,7 +7,7 @@ import * as core from '../dist/core.js';
 import { dashboardData } from '../dist/dashboard.js';
 import { serializeCSV } from '../dist/csv.js';
 
-const source=readFileSync(new URL('../dist/app.js',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');
+const source=readFileSync(new URL('../dist/app.js',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').replace(/\binitialize\(\);\s*$/, '');
 const decode=value=>String(value).replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
 function controls(html,overrides={}) {
   const values=[];
@@ -27,7 +27,7 @@ function harness(state=createSeed(),usercode='U006') {
   class Data {constructor(form){this.entries=form.entries;}[Symbol.iterator](){return this.entries[Symbol.iterator]();}}
   let request;
   const context=vm.createContext({...core,perform:(s,u,action,payload)=>{request={action,payload};return {state:s,go:'#pickups',message:'OK'}},ROLE_NAMES,dashboardData,serializeCSV,console,structuredClone,setTimeout:()=>0,clearTimeout,HTMLFormElement:Form,FormData:Data,sessionStorage:storage,localStorage:storage,location:{hash:'#login'},document:{querySelector:()=>node,addEventListener:(type,handler)=>handlers[type]=handler},window:{addEventListener(){}}});
-  vm.runInContext(source+'\nthis.uiTest={set(s,u){state=s;user=u;clearList()},modalSpec,shipmentsPage,pickupsPage,warehousePage,inventoryPage,receivingSources};',context);
+  vm.runInContext(source+'\nthis.uiTest={set(s,u){state=s;user=u;accountUsers=s.users;clearList()},modalSpec,shipmentsPage,pickupsPage,warehousePage,inventoryPage,receivingSources};',context);
   const ui=context.uiTest;ui.set(state,state.users.find(u=>u.usercode===usercode));
   return {ui,change(type,id,updates){const spec=ui.modalSpec(type,id),fields={};for(const [name,value] of controls(spec.fields))fields[name]={value,set innerHTML(html){this.value=controls(`<select name="${name}">${html}</select>`)[0][1];}};node.open=true;node.dataset={action:spec.action,payload:JSON.stringify(spec.payload)};node.querySelector=selector=>fields[selector.match(/\[name=([^\]]+)\]/)?.[1]];for(const [name,value] of Object.entries(updates)){fields[name].value=value;handlers.change({target:{name,value}});}return Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]));},submit(type,id,overrides){const spec=ui.modalSpec(type,id);node.dataset={action:spec.action,payload:JSON.stringify(spec.payload)};handlers.submit({target:new Form(controls(spec.fields,overrides)),preventDefault(){}});return JSON.parse(JSON.stringify(request));}};
 }

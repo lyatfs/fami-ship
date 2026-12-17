@@ -6,6 +6,8 @@ import { query } from '../../db.js';
 import { unauthorized } from '../../lib/errors.js';
 import { loadUserProfile } from '../../lib/users.js';
 import { viewablePages } from '../../lib/access.js';
+import { requirePassword } from '../../lib/password.js';
+import { conflict } from '../../lib/errors.js';
 
 const BAD_LOGIN = 'Tên đăng nhập hoặc mật khẩu không đúng.';
 
@@ -47,4 +49,13 @@ export async function resolveSession(token) {
 
 export async function revokeUserSessions(db, usercode) {
   await db.query('UPDATE sessions SET revokedat = now() WHERE usercode = $1 AND revokedat IS NULL', [usercode]);
+}
+
+export async function changePassword({ client, user, body }) {
+  const { rows } = await client.query('SELECT passwordhash FROM users WHERE usercode = $1 FOR UPDATE', [user.usercode]);
+  if (!await bcrypt.compare(String(body.currentPassword ?? ''), rows[0].passwordhash)) throw conflict('Mật khẩu hiện tại không đúng.');
+  const password = requirePassword(body.newPassword);
+  await client.query('UPDATE users SET passwordhash = $2 WHERE usercode = $1', [user.usercode, await bcrypt.hash(password, 12)]);
+  await revokeUserSessions(client, user.usercode);
+  return { data: null, entity: user.usercode, message: 'Đã đổi mật khẩu. Vui lòng đăng nhập lại.' };
 }

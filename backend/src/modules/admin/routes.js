@@ -4,7 +4,7 @@ import { action } from '../../lib/action.js';
 import { forbidden } from '../../lib/errors.js';
 import { PAGE_ACCESS, ROLES, pagePermission } from '../../lib/access.js';
 import { loadUserProfile } from '../../lib/users.js';
-import { createUser, toggleUser, changeRole, setScope, setPermission } from './service.js';
+import { createUser, resetPassword, toggleUser, changeRole, setScope, setPermission } from './service.js';
 
 export const adminRoutes = securedRouter();
 
@@ -24,6 +24,7 @@ adminRoutes.get('/users', async (req, res) => {
 });
 
 adminRoutes.post('/users', action('createUser', createUser));
+adminRoutes.put('/users/:usercode/password', action('resetPassword', resetPassword));
 adminRoutes.post('/users/:usercode/toggle', action('toggleUser', toggleUser));
 adminRoutes.put('/users/:usercode/role', action('changeRole', changeRole));
 adminRoutes.put('/users/:usercode/scope', action('setScope', setScope));

@@ -45,3 +45,14 @@ test('logout revokes the token and is repeatable', async () => {
   assert.equal((await api().get('/api/auth/me').set(auth)).status, 401);
   assert.equal((await api().post('/api/auth/logout').set(auth)).status, 204);
 });
+
+test('a user changes their password and old sessions stop working', async () => {
+  const token = await login('shop.an');
+  const auth = { Authorization: `Bearer ${token}` };
+  assert.equal((await api().post('/api/auth/change-password').set(auth).send({ currentPassword: 'wrong', newPassword: 'New-pass-2026!' })).status, 409);
+  assert.equal((await api().post('/api/auth/change-password').set(auth).send({ currentPassword: 'demo123', newPassword: 'short' })).status, 422);
+  assert.equal((await api().post('/api/auth/change-password').set(auth).send({ currentPassword: 'demo123', newPassword: 'New-pass-2026!' })).status, 200);
+  assert.equal((await api().get('/api/auth/me').set(auth)).status, 401);
+  assert.equal((await api().post('/api/auth/login').send({ username: 'shop.an', password: 'demo123' })).status, 401);
+  assert.ok(await login('shop.an', 'New-pass-2026!'));
+});

@@ -10,13 +10,13 @@ import * as core from '../dist/core.js';
 import { dashboardData } from '../dist/dashboard.js';
 import { serializeCSV } from '../dist/csv.js';
 
-const source = readFileSync(new URL('../dist/app.js', import.meta.url), 'utf8').replace(/^import .*;\r?\n/gm, '');
+const source = readFileSync(new URL('../dist/app.js', import.meta.url), 'utf8').replace(/^import .*;\r?\n/gm, '').replace(/\binitialize\(\);\s*$/, '');
 const node = { innerHTML: '', dataset: {}, querySelector: () => null };
 const storage = { getItem: () => null, setItem() {}, removeItem() {} };
 const context = vm.createContext({ ...core, ROLE_NAMES, dashboardData, serializeCSV, console, structuredClone,
   setTimeout, clearTimeout, sessionStorage: storage, localStorage: storage, location: { hash: '#login' },
   document: { querySelector: () => node, addEventListener() {} }, window: { addEventListener() {} } });
-vm.runInContext(source + '\nthis.reviewUI={set(s,u){state=s;user=u;clearList()},modalSpec,warehousePage,inventoryPage,shipmentsPage};', context);
+vm.runInContext(source + '\nthis.reviewUI={set(s,u){state=s;user=u;accountUsers=s.users;clearList()},modalSpec,warehousePage,inventoryPage,shipmentsPage};', context);
 const ui = context.reviewUI;
 const as = (s, code) => s.users.find(u => u.usercode === code);
 const act = (s, user, action, payload) => core.perform(s, user, action, payload).state;

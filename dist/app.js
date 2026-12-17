@@ -2,10 +2,13 @@ import { dashboardData } from './dashboard.js';
 import { serializeCSV } from './csv.js';
 import { ROLE_NAMES } from './data.js';
 import { loadState, saveState, resetState, perform, PAGE_ACCESS, canView, visibleShipments, visibleParcels, visibleByParcel, inScope, shipmentStatus, settlementTotals, blockingIncident, money, date, label } from './core.js';
+import { apiRequest, authToken, clearAuthToken, loginAccount, logoutAccount } from './api.js';
 
 let state = loadState();
-let session = sessionStorage.getItem('fami-ship-user') || sessionStorage.getItem('nelms-user');
-let user = state.users.find(x => x.usercode === session && x.accountstatus === 'ACTIVE') || null;
+let user = null;
+let accountUsers = [];
+let accountRoles = [];
+let accountError = '';
 let ui = { query: '', status: '', from: '', to: '', view: '', savedView: '', advanced: false, selected: new Set(), pageNo: 1, sort: '', dir: 1, publicResult: null, toastTimer: null };
 let dashboardFilters = {from:'',to:'',shop:'',facility:'',status:''};
 let dashboardExpanded = false;
@@ -20,7 +23,7 @@ const attr = esc;
 const find = (rows, key, value) => rows.find(x => x[key] === value);
 const shopName = c => find(state.shops, 'shopcode', c)?.shopname || c || '—';
 const facilityName = c => find(state.facilities, 'facilitycode', c)?.facilityname || c || '—';
-const userName = c => find(state.users, 'usercode', c)?.fullname || c || '—';
+const userName = c => find(accountUsers, 'usercode', c)?.fullname || find(state.users, 'usercode', c)?.fullname || c || '—';
 const parcelOf = c => find(state.parcels, 'parcelcode', c);
 const shipmentOf = c => find(state.shipments, 'shipmentcode', c);
 const role = r => ROLE_NAMES[r] || r;
@@ -136,10 +139,10 @@ function nav() {
   return `<aside class="sidebar" id="sidebar"><a class="brand" href="#overview" aria-label="FAMI Ship · Tổng quan"><span class="brand-mark">F</span><span>FAMI <b>Ship</b></span></a><a class="workspace-name" href="#overview" aria-label="Trung tâm vận hành · Mở dashboard">${icon('warehouse')}<span>Trung tâm vận hành</span>${icon('chevron')}</a><nav class="nav-scroll" aria-label="Điều hướng chính">${rootLink('overview','Dashboard')}${groups.map(([title,ico,items])=>{const visible=items.filter(([p])=>canView(user,p,state));const active=visible.some(([p])=>p===current);return visible.length?`<details class="nav-module ${active?'current':''}" ${active||current==='overview'&&ico==='shipments'?'open':''}><summary>${icon(ico)}<span>${title}</span>${icon('chevron')}</summary><div class="nav-children">${visible.map(([p,t])=>`<a class="nav-link ${p===current?'active':''}" ${p===current?'aria-current="page"':''} href="#${p}"><span>${t}</span></a>`).join('')}</div></details>`:''}).join('')}${rootLink('reports','Báo cáo')}${rootLink('tracking','Tra cứu hành trình')}</nav><div class="sidebar-footer"><strong>${esc(role(user.role))}</strong><span>${user.role==='SHOP'?user.shops.map(shopName).join(', '):user.facilities.length===state.facilities.length?'Tất cả kho được phân quyền':user.facilities.map(facilityName).join(', ')||'Dữ liệu theo phân quyền'}</span></div></aside>`;
 }
 function shell(content) {
-  return `<div class="app-shell role-${user.role.toLowerCase()}">${nav()}<button class="sidebar-scrim" data-toggle-menu aria-label="Đóng menu"></button><div class="workspace"><header class="topbar"><div class="topbar-inner"><div class="mobile-head"><button class="icon-btn" type="button" data-toggle-menu aria-label="Mở menu">${icon('menu')}</button><strong>FAMI Ship</strong></div><form class="quick-search" data-quick>${icon('search')}<input name="code" aria-label="Tìm mã vận đơn hoặc kiện" placeholder="Tìm mã vận đơn hoặc kiện hàng" autocomplete="off"></form><div class="top-actions"><span class="demo-flag">Bản dùng thử</span><button class="icon-btn" type="button" data-modal="help" aria-label="Hướng dẫn sử dụng">${icon('help')}</button><div class="user-chip"><div class="avatar">${esc(user.fullname.slice(0,2).toUpperCase())}</div><span><strong>${esc(user.fullname)}</strong><small>${esc(role(user.role))}</small></span></div><button class="icon-btn" type="button" data-logout title="Đăng xuất" aria-label="Đăng xuất">${icon('logout')}</button></div></div></header><main class="page" id="main-content">${content}</main><footer class="workspace-footer">FAMI Ship · Quản lý giao nhận và đối soát</footer></div></div>`;
+  return `<div class="app-shell role-${user.role.toLowerCase()}">${nav()}<button class="sidebar-scrim" data-toggle-menu aria-label="Đóng menu"></button><div class="workspace"><header class="topbar"><div class="topbar-inner"><div class="mobile-head"><button class="icon-btn" type="button" data-toggle-menu aria-label="Mở menu">${icon('menu')}</button><strong>FAMI Ship</strong></div><form class="quick-search" data-quick>${icon('search')}<input name="code" aria-label="Tìm mã vận đơn hoặc kiện" placeholder="Tìm mã vận đơn hoặc kiện hàng" autocomplete="off"></form><div class="top-actions"><span class="demo-flag">Dữ liệu nghiệp vụ mô phỏng</span><button class="icon-btn" type="button" data-modal="help" aria-label="Hướng dẫn sử dụng">${icon('help')}</button><div class="user-chip"><div class="avatar">${esc(user.fullname.slice(0,2).toUpperCase())}</div><span><strong>${esc(user.fullname)}</strong><small>${esc(role(user.role))}</small></span></div><button class="icon-btn" type="button" data-modal="changePassword" title="Đổi mật khẩu" aria-label="Đổi mật khẩu">${icon('permissions')}</button><button class="icon-btn" type="button" data-logout title="Đăng xuất" aria-label="Đăng xuất">${icon('logout')}</button></div></div></header><main class="page" id="main-content">${content}</main><footer class="workspace-footer">FAMI Ship · Quản lý giao nhận và đối soát</footer></div></div>`;
 }
 function login() {
-  return `<div class="login-wrap"><section class="login-side"><div class="brand"><span class="brand-mark">F</span><span>FAMI Ship<small>Quản lý giao nhận</small></span></div><div><h1>Quản lý toàn bộ hành trình giao nhận.</h1><p>Một không gian làm việc cho vận đơn, kho, vận tải, giao hàng, hoàn hàng và đối soát.</p></div><small>Bản product mô phỏng · Dữ liệu chỉ lưu trên trình duyệt này</small></section><main class="login-main"><div class="login-card"><h2>Đăng nhập</h2><p>Chọn tài khoản mẫu để xem đúng công việc và phạm vi của từng vai trò.</p><form data-login><div class="field"><label for="username">Tài khoản</label><select id="username" name="username" required>${options(state.users.map(u=>[u.username,`${u.username} · ${role(u.role)}`]))}</select></div><div class="field"><label for="password">Mật khẩu demo</label><input id="password" name="password" type="password" required autocomplete="current-password" placeholder="Nhập mật khẩu"></div><button class="btn primary" type="submit">Đăng nhập</button><div class="form-error" id="login-error" role="alert"></div></form><div class="login-note"><strong>Tài khoản dùng thử</strong><br>Mật khẩu chung: <span class="mono">demo123</span><br><span>Dữ liệu và phân quyền ở đây chỉ phục vụ trình diễn giao diện.</span></div><p style="margin-top:18px"><a class="btn link" href="#tracking">Tra cứu hành trình dành cho người nhận</a></p></div></main></div>`;
+  return `<div class="login-wrap"><section class="login-side"><div class="brand"><span class="brand-mark">F</span><span>FAMI Ship<small>Quản lý giao nhận</small></span></div><div><h1>Quản lý toàn bộ hành trình giao nhận.</h1><p>Một không gian làm việc cho vận đơn, kho, vận tải, giao hàng, hoàn hàng và đối soát.</p></div><small>Tài khoản và phiên đăng nhập được xác thực trên backend</small></section><main class="login-main"><div class="login-card"><h2>Đăng nhập</h2><p>Dùng tài khoản do quản trị viên tạo.</p><form data-login><div class="field"><label for="username">Tên đăng nhập</label><input id="username" name="username" required autocomplete="username" placeholder="Nhập tên đăng nhập"></div><div class="field"><label for="password">Mật khẩu</label><input id="password" name="password" type="password" required autocomplete="current-password" placeholder="Nhập mật khẩu"></div><button class="btn primary" type="submit">Đăng nhập</button><div class="form-error" id="login-error" role="alert"></div></form><div class="login-note">Tài khoản và phân quyền được lưu trên PostgreSQL. Dữ liệu vận đơn trên giao diện này vẫn là bản mô phỏng trong trình duyệt.</div><p style="margin-top:18px"><a class="btn link" href="#tracking">Tra cứu hành trình dành cho người nhận</a></p></div></main></div>`;
 }
 function trackingPage() {
   const result=ui.publicResult; const sh=result&&shipmentOf(result); const events=sh?state.tracking.filter(e=>e.shipmentcode===sh.shipmentcode):[];
@@ -296,14 +299,14 @@ function reportsPage() {
 }
 
 function usersPage() {
-  return head('Tài khoản người dùng','Quản lý tài khoản demo; xác thực production cần Backend.',btn('Tạo tài khoản','createUser','','primary'))+table(state.users,[{key:'usercode',title:'Mã',render:u=>`<span class="mono">${esc(u.usercode)}</span>`},{key:'fullname',title:'Họ tên',render:u=>esc(u.fullname)},{key:'username',title:'Tên đăng nhập',render:u=>`<span class="mono">${esc(u.username)}</span>`},{key:'role',title:'Nhóm người dùng',render:u=>esc(role(u.role))},{key:'accountstatus',title:'Trạng thái',render:u=>tag(u.accountstatus)},{key:'actions',title:'Thao tác',render:u=>`<div class="inline-actions">${btn('Đổi vai trò','changeRole',u.usercode,'small')}${u.usercode!==user.usercode?runBtn(u.accountstatus==='ACTIVE'?'Khóa':'Mở','toggleUser',{usercode:u.usercode},'small',`${u.accountstatus==='ACTIVE'?'Khóa':'Mở'} tài khoản ${u.username}?`):''}</div>`}],{status:u=>u.accountstatus,search:u=>`${u.usercode} ${u.username} ${u.fullname} ${u.role}`});
+  return head('Tài khoản người dùng','Tài khoản được lưu trên PostgreSQL và đăng nhập qua backend.',btn('Tạo tài khoản','createUser','','primary'))+(accountError?`<div class="error-box">${esc(accountError)}</div>`:'')+table(accountUsers,[{key:'usercode',title:'Mã',render:u=>`<span class="mono">${esc(u.usercode)}</span>`},{key:'fullname',title:'Họ tên',render:u=>esc(u.fullname)},{key:'username',title:'Tên đăng nhập',render:u=>`<span class="mono">${esc(u.username)}</span>`},{key:'role',title:'Nhóm người dùng',render:u=>esc(role(u.role))},{key:'accountstatus',title:'Trạng thái',render:u=>tag(u.accountstatus)},{key:'actions',title:'Thao tác',render:u=>`<div class="inline-actions">${u.usercode!==user.usercode?btn('Đổi vai trò','changeRole',u.usercode,'small'):''}${btn('Đặt lại mật khẩu','resetPassword',u.usercode,'small')}${u.usercode!==user.usercode?runBtn(u.accountstatus==='ACTIVE'?'Khóa':'Mở','toggleUser',{usercode:u.usercode},'small',`${u.accountstatus==='ACTIVE'?'Khóa':'Mở'} tài khoản ${u.username}?`):''}</div>`}],{status:u=>u.accountstatus,search:u=>`${u.usercode} ${u.username} ${u.fullname} ${u.role}`});
 }
 function permissionsPage() {
   const pages=Object.keys(PAGE_ACCESS).filter(x=>x!=='tracking'); const roles=Object.keys(ROLE_NAMES);
-  return head('Vai trò & quyền','Ma trận xem phân hệ trong bản demo; quyền hành động vẫn tuân theo vai trò nghiệp vụ cố định.')+`<div class="notice">Mã vai trò và ma trận quyền production chưa được chốt. Bảng này chỉ bật/tắt quyền xem trong phạm vi vai trò hiện có. Quản trị viên không có quyền duyệt hoàn.</div><div class="section panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Phân hệ</th>${roles.map(r=>`<th>${esc(role(r))}</th>`).join('')}</tr></thead><tbody>${pages.map(p=>`<tr><td><strong>${esc(pageTitle(p))}</strong></td>${roles.map(r=>{const baseline=PAGE_ACCESS[p].includes(r),allowed=baseline&&(state.rolePermissions?.[r]?.[p]??true);return `<td><label class="center"><input type="checkbox" data-permission="${attr(p)}" data-role="${attr(r)}" ${allowed?'checked':''} ${baseline?'':'disabled'} aria-label="${attr(role(r)+' xem '+pageTitle(p))}"></label></td>`}).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+  return head('Vai trò & quyền','Quyền xem phân hệ được lưu trên backend.')+`<div class="notice">Bảng này bật hoặc tắt quyền xem trong phạm vi vai trò hiện có; quyền thao tác còn tuân theo vai trò nghiệp vụ.</div>${accountError?`<div class="error-box">${esc(accountError)}</div>`:''}<div class="section panel"><div class="table-wrap"><table class="data-table"><thead><tr><th>Phân hệ</th>${roles.map(r=>`<th>${esc(role(r))}</th>`).join('')}</tr></thead><tbody>${pages.map(p=>`<tr><td><strong>${esc(pageTitle(p))}</strong></td>${roles.map(r=>{const baseline=PAGE_ACCESS[p].includes(r),allowed=baseline&&accountRoles.find(x=>x.rolecode===r)?.pages.includes(p);return `<td><label class="center"><input type="checkbox" data-permission="${attr(p)}" data-role="${attr(r)}" ${allowed?'checked':''} ${baseline?'':'disabled'} aria-label="${attr(role(r)+' xem '+pageTitle(p))}"></label></td>`}).join('')}</tr>`).join('')}</tbody></table></div></div>`;
 }
 function scopesPage() {
-  return head('Phạm vi dữ liệu','Liên kết tài khoản với Shop, kho và khu vực phục vụ.')+`<div class="notice">Phạm vi này được kiểm tra trong các thao tác của bản demo. Production phải kiểm tra lại toàn bộ ở Backend.</div><div class="section">${table(state.users,[{key:'usercode',title:'Mã',render:u=>esc(u.usercode)},{key:'fullname',title:'Tài khoản',render:u=>esc(u.fullname)},{key:'role',title:'Vai trò',render:u=>esc(role(u.role))},{key:'shops',title:'Shop',render:u=>esc(u.shops.join(', ')||'—')},{key:'facilities',title:'Kho',render:u=>esc(u.facilities.join(', ')||'—')},{key:'areas',title:'Khu vực',render:u=>esc(u.areas.join(', ')||'—')},{key:'actions',title:'Thao tác',render:u=>btn('Chỉnh phạm vi','setScope',u.usercode,'small')}],{search:u=>`${u.usercode} ${u.username} ${u.fullname} ${u.shops.join(' ')} ${u.facilities.join(' ')}`})}</div>`;
+  return head('Phạm vi dữ liệu','Liên kết tài khoản backend với Shop, kho và khu vực phục vụ.')+`${accountError?`<div class="error-box">${esc(accountError)}</div>`:''}<div class="section">${table(accountUsers,[{key:'usercode',title:'Mã',render:u=>esc(u.usercode)},{key:'fullname',title:'Tài khoản',render:u=>esc(u.fullname)},{key:'role',title:'Vai trò',render:u=>esc(role(u.role))},{key:'shops',title:'Shop',render:u=>esc(u.shops.join(', ')||'—')},{key:'facilities',title:'Kho',render:u=>esc(u.facilities.join(', ')||'—')},{key:'areas',title:'Khu vực',render:u=>esc(u.areas.join(', ')||'—')},{key:'actions',title:'Thao tác',render:u=>btn('Chỉnh phạm vi','setScope',u.usercode,'small')}],{search:u=>`${u.usercode} ${u.username} ${u.fullname} ${u.shops.join(' ')} ${u.facilities.join(' ')}`})}</div>`;
 }
 function pageTitle(p){return ({overview:'Dashboard vận hành',shipments:'Vận đơn',pickups:'Lấy hàng',warehouse:'Tiếp nhận kho',inventory:'Tồn kho',trips:'Chuyến vận tải',deliveries:'Giao hàng',returns:'Hoàn hàng',incidents:'Sự cố',cod:'COD',cash:'Nộp tiền',settlements:'Đối soát',reports:'Báo cáo',users:'Tài khoản',permissions:'Vai trò & quyền',scopes:'Phạm vi'})[p]||p}
 function denied() {return head('Không có quyền truy cập','Tài khoản này không thể xem dữ liệu hoặc phân hệ được yêu cầu.')+`<div class="error-box">Dữ liệu nằm ngoài phạm vi hoặc mã không tồn tại. <a href="#overview">Về tổng quan</a></div>`}
@@ -313,7 +316,7 @@ function field(name,title,value='',opts={}) {
   let input;
   if(opts.options) input=`<select id="${attr(fieldId)}" name="${attr(name)}" ${required}>${options(opts.options,value)}</select>`;
   else if(opts.type==='textarea') input=`<textarea id="${attr(fieldId)}" name="${attr(name)}" ${required} placeholder="${attr(opts.placeholder||'')}">${esc(value)}</textarea>`;
-  else input=`<input id="${attr(fieldId)}" name="${attr(name)}" type="${attr(opts.type||'text')}" value="${attr(value)}" ${required} ${opts.min!=null?`min="${attr(opts.min)}"`:''} ${opts.step?`step="${attr(opts.step)}"`:''} placeholder="${attr(opts.placeholder||'')}">`;
+  else input=`<input id="${attr(fieldId)}" name="${attr(name)}" type="${attr(opts.type||'text')}" value="${attr(value)}" ${required} ${opts.min!=null?`min="${attr(opts.min)}"`:''} ${opts.minlength?`minlength="${attr(opts.minlength)}"`:''} ${opts.step?`step="${attr(opts.step)}"`:''} placeholder="${attr(opts.placeholder||'')}">`;
   return `<div class="field ${full}"><label for="${attr(fieldId)}">${esc(title)}${opts.required?' <span class="req">*</span>':''}</label>${input}${opts.help?`<small>${esc(opts.help)}</small>`:''}</div>`;
 }
 const section = title => `<div class="form-section">${esc(title)}</div>`;
@@ -326,9 +329,9 @@ const pickupEligibleParcels=shipmentcode=>state.parcels.filter(p=>p.shipmentcode
 const activeFacility=code=>state.facilities.some(f=>f.facilitycode===code&&(f.operatingstatus||'ACTIVE')==='ACTIVE');
 const coveredFacilities=(shipment,type)=>state.facilities.filter(f=>activeFacility(f.facilitycode)&&user.facilities.includes(f.facilitycode)&&(state.serviceAreas||[]).some(a=>a.facilitycode===f.facilitycode&&a.serviceareastatus==='ACTIVE'&&[type,'BOTH'].includes(a.serviceareatype)&&a.provincecode===shipment?.[type==='PICKUP'?'pickupprovincecode':'deliveryprovincecode']&&a.districtcode===shipment?.[type==='PICKUP'?'pickupdistrictcode':'deliverydistrictcode']));
 const pickupFacilityOptions=shipmentcode=>coveredFacilities(shipmentOf(shipmentcode),'PICKUP').map(f=>[f.facilitycode,`${f.facilitycode} · ${f.facilityname}`]);
-const pickupWorkerOptions=(shipmentcode,facilitycode)=>state.users.filter(x=>x.role==='PICKUP'&&x.accountstatus==='ACTIVE'&&activeFacility(facilitycode)&&x.facilities.includes(facilitycode)&&x.areas.includes(shipmentOf(shipmentcode)?.pickupprovincecode)).map(x=>[x.usercode,`${x.usercode} · ${x.fullname}`]);
+const pickupWorkerOptions=(shipmentcode,facilitycode)=>accountUsers.filter(x=>x.role==='PICKUP'&&x.accountstatus==='ACTIVE'&&activeFacility(facilitycode)&&x.facilities.includes(facilitycode)&&x.areas.includes(shipmentOf(shipmentcode)?.pickupprovincecode)).map(x=>[x.usercode,`${x.usercode} · ${x.fullname}`]);
 const deliveryParcels=()=>visibleParcels(state,user).filter(x=>x.parcelstatus==='AT_DESTINATION'&&x.currentfacilitycode===x.finalfacilitycode&&coveredFacilities(shipmentOf(x.shipmentcode),'DELIVERY').some(f=>f.facilitycode===x.finalfacilitycode)&&!state.returns.some(r=>r.parcelcode===x.parcelcode&&!['REJECTED','CANCELLED'].includes(r.returnstatus))&&!state.deliveryTasks.some(t=>t.parcelcode===x.parcelcode&&['ASSIGNED','IN_PROGRESS'].includes(t.taskstatus)));
-const deliveryWorkerOptions=parcelcode=>{const p=parcelOf(parcelcode),s=p&&shipmentOf(p.shipmentcode);return state.users.filter(x=>x.role==='SHIPPER'&&x.accountstatus==='ACTIVE'&&activeFacility(p?.finalfacilitycode)&&x.facilities.includes(p?.finalfacilitycode)&&x.areas.includes(s?.deliveryprovincecode)).map(x=>[x.usercode,`${x.usercode} · ${x.fullname}`]);};
+const deliveryWorkerOptions=parcelcode=>{const p=parcelOf(parcelcode),s=p&&shipmentOf(p.shipmentcode);return accountUsers.filter(x=>x.role==='SHIPPER'&&x.accountstatus==='ACTIVE'&&activeFacility(p?.finalfacilitycode)&&x.facilities.includes(p?.finalfacilitycode)&&x.areas.includes(s?.deliveryprovincecode)).map(x=>[x.usercode,`${x.usercode} · ${x.fullname}`]);};
 function modalSpec(type,id) {
   let fields='', title='', action=type, payload={}; const p=parcelOf(id);
   switch(type){
@@ -392,9 +395,11 @@ function modalSpec(type,id) {
     case 'createCash': title='Tạo lần nộp COD';fields=field('codtransactioncode','Giao dịch COD','',{options:state.codTransactions.filter(c=>c.shipperusercode===user.usercode).map(c=>[c.codtransactioncode,`${c.codtransactioncode} · ${money(c.amountcollected)}`]),required:true})+field('amountsubmitted','Số thực nộp (₫)','',{type:'number',min:1,required:true});break;
     case 'createSettlement': title='Tạo đợt đối soát';fields=field('shopcode','Shop','',{options:shopOptions(),required:true})+field('settlementperiod','Kỳ đối soát','12/2026',{required:true})+field('shipmentcodes','Mã vận đơn','',{type:'textarea',full:true,required:true,help:'Nhập các mã vận đơn cùng Shop, cách nhau bằng dấu phẩy. Mỗi đơn chưa thuộc đợt đã chốt.'})+`<div class="field full"><div class="hint">Phí vận chuyển và phí hoàn lấy từ dữ liệu mẫu đã có; không tự tính công thức cước chưa chốt.</div></div>`;break;
     case 'disputeSettlement': title=`Báo tranh chấp ${id}`;payload={settlementcode:id};fields=field('reason','Lý do tranh chấp','',{type:'textarea',full:true,required:true});break;
-    case 'createUser': title='Tạo tài khoản demo';fields=field('username','Tên đăng nhập','',{required:true})+field('fullname','Họ tên','',{required:true})+field('role','Nhóm người dùng','SHOP',{options:Object.entries(ROLE_NAMES),required:true});break;
-    case 'changeRole': title=`Đổi vai trò ${id}`;payload={usercode:id};fields=field('role','Nhóm người dùng',find(state.users,'usercode',id)?.role,{options:Object.entries(ROLE_NAMES),required:true});break;
-    case 'setScope': {const u=find(state.users,'usercode',id);title=`Phạm vi ${u.username}`;payload={usercode:id};fields=field('field','Loại phạm vi','shops',{options:[['shops','Shop'],['facilities','Kho'],['areas','Khu vực']],required:true})+field('values','Danh sách mã (cách nhau bằng dấu phẩy)',u.shops.join(', '),{full:true,help:'Shop: SHOP001…SHOP005 · Kho: HN01, DN01, HCM01, CT01 · Khu vực: HN, DN, HCM, CT'});break;}
+    case 'createUser': title='Tạo tài khoản';fields=field('username','Tên đăng nhập','',{required:true})+field('fullname','Họ tên','',{required:true})+field('role','Nhóm người dùng','SHOP',{options:Object.entries(ROLE_NAMES),required:true})+field('password','Mật khẩu ban đầu','',{type:'password',required:true,minlength:12,help:'Tối thiểu 12 ký tự. Gửi riêng cho người dùng.'});break;
+    case 'resetPassword': title=`Đặt lại mật khẩu ${id}`;payload={usercode:id};fields=field('password','Mật khẩu mới','',{type:'password',required:true,minlength:12});break;
+    case 'changePassword': title='Đổi mật khẩu';fields=field('currentPassword','Mật khẩu hiện tại','',{type:'password',required:true})+field('newPassword','Mật khẩu mới','',{type:'password',required:true,minlength:12});break;
+    case 'changeRole': title=`Đổi vai trò ${id}`;payload={usercode:id};fields=field('role','Nhóm người dùng',find(accountUsers,'usercode',id)?.role,{options:Object.entries(ROLE_NAMES),required:true});break;
+    case 'setScope': {const u=find(accountUsers,'usercode',id);title=`Phạm vi ${u.username}`;payload={usercode:id};fields=field('field','Loại phạm vi','shops',{options:[['shops','Shop'],['facilities','Kho'],['areas','Khu vực']],required:true})+field('values','Danh sách mã (cách nhau bằng dấu phẩy)',u.shops.join(', '),{full:true,help:'Shop: SHOP001…SHOP005 · Kho: HN01, DN01, HCM01, CT01 · Khu vực: HN, DN, HCM, CT'});break;}
     default: return null;
   }
   return {title,action,payload,fields};
@@ -403,7 +408,7 @@ function modalSpec(type,id) {
 function openModal(type,id='') {
   dialog.dataset.size=type==='createShipment'?'wide':'standard';
   if(type==='help') {
-    dialog.innerHTML=`<div class="modal-head"><h2 id="modal-title">Làm việc với FAMI Ship</h2><button class="icon-btn" data-close aria-label="Đóng">${icon('close')}</button></div><div class="modal-content"><ol class="help-steps"><li><strong>Chọn phân hệ ở menu trái</strong><p>Các mục con hiển thị theo vai trò và phạm vi tài khoản của bạn.</p></li><li><strong>Tìm đúng công việc cần xử lý</strong><p>Dùng tab trạng thái, từ khóa và khoảng ngày. Lưu bộ lọc để dùng lại ở lần làm việc sau.</p></li><li><strong>Mở chi tiết để thao tác</strong><p>Nhấn mã bản ghi để xem thông tin, lịch sử và các thao tác được phép ở trạng thái hiện tại.</p></li><li><strong>Xuất danh sách khi cần</strong><p>Chọn các dòng, điều chỉnh cột và xuất CSV. Dữ liệu xuất tuân theo bộ lọc và phạm vi đang xem.</p></li></ol><div class="hint">Bản dùng thử lưu dữ liệu trên trình duyệt. Mật khẩu mẫu: demo123. COD và đối soát là thao tác mô phỏng.</div></div><div class="modal-foot"><button class="btn primary" data-close>Đã hiểu</button></div>`;
+    dialog.innerHTML=`<div class="modal-head"><h2 id="modal-title">Làm việc với FAMI Ship</h2><button class="icon-btn" data-close aria-label="Đóng">${icon('close')}</button></div><div class="modal-content"><ol class="help-steps"><li><strong>Chọn phân hệ ở menu trái</strong><p>Các mục con hiển thị theo vai trò và phạm vi tài khoản của bạn.</p></li><li><strong>Tìm đúng công việc cần xử lý</strong><p>Dùng tab trạng thái, từ khóa và khoảng ngày. Lưu bộ lọc để dùng lại ở lần làm việc sau.</p></li><li><strong>Mở chi tiết để thao tác</strong><p>Nhấn mã bản ghi để xem thông tin, lịch sử và các thao tác được phép ở trạng thái hiện tại.</p></li><li><strong>Xuất danh sách khi cần</strong><p>Chọn các dòng, điều chỉnh cột và xuất CSV. Dữ liệu xuất tuân theo bộ lọc và phạm vi đang xem.</p></li></ol><div class="hint">Tài khoản và phiên đăng nhập dùng backend. Dữ liệu nghiệp vụ trên giao diện hiện vẫn mô phỏng trong trình duyệt.</div></div><div class="modal-foot"><button class="btn primary" data-close>Đã hiểu</button></div>`;
     dialog.showModal();return;
   }
   if(type==='saveView') {
@@ -435,11 +440,61 @@ function render() {
 }
 
 function toast(message,error=false){const el=document.querySelector('#toast');el.textContent=message;el.className=error?'show error':'show';clearTimeout(ui.toastTimer);ui.toastTimer=setTimeout(()=>el.className='',3600)}
-function execute(action,payload){try{const result=perform(state,user,action,payload);state=result.state;saveState(state);user=state.users.find(x=>x.usercode===user.usercode);if(dialog.open)dialog.close();if(result.go){location.hash=result.go;ui.query='';ui.status='';ui.from='';ui.pageNo=1}else render();toast(result.message)}catch(error){const target=dialog.open?dialog.querySelector('#modal-error'):null;if(target)target.textContent=error.message;else toast(error.message,true)}}
+async function loadAccountData() {
+  accountError = '';
+  if (user?.role === 'ADMIN') {
+    try { [accountUsers, accountRoles] = await Promise.all([apiRequest('/users'), apiRequest('/roles')]); }
+    catch (error) { accountUsers = []; accountRoles = []; accountError = error.message; }
+  } else if (user?.role === 'DISPATCH') {
+    try {
+      const [pickups, shippers] = await Promise.all([apiRequest('/users?role=PICKUP'), apiRequest('/users?role=SHIPPER')]);
+      accountUsers = [...pickups, ...shippers];
+    } catch { accountUsers = []; }
+  } else { accountUsers = []; accountRoles = []; }
+  const profiles = [user, ...accountUsers].filter(Boolean);
+  const codes = new Set(profiles.map(x => x.usercode));
+  state.users = [...state.users.filter(x => !codes.has(x.usercode)), ...profiles];
+}
 
-document.addEventListener('submit',e=>{
+const accountEndpoints = {
+  createUser: p => ['POST', '/users', p],
+  resetPassword: p => ['PUT', `/users/${encodeURIComponent(p.usercode)}/password`, { password: p.password }],
+  toggleUser: p => ['POST', `/users/${encodeURIComponent(p.usercode)}/toggle`],
+  changeRole: p => ['PUT', `/users/${encodeURIComponent(p.usercode)}/role`, { role: p.role }],
+  setScope: p => ['PUT', `/users/${encodeURIComponent(p.usercode)}/scope`, { field: p.field, values: p.values }],
+  setPermission: p => ['PUT', `/roles/${encodeURIComponent(p.role)}/permissions`, { page: p.page, allowed: p.allowed }],
+  changePassword: p => ['POST', '/auth/change-password', { currentPassword: p.currentPassword, newPassword: p.newPassword }],
+};
+
+async function execute(action,payload){
+  try {
+    if (accountEndpoints[action]) {
+      const [method, path, body] = accountEndpoints[action](payload);
+      await apiRequest(path, { method, body });
+      if (dialog.open) dialog.close();
+      if (action === 'changePassword' || action === 'resetPassword' && payload.usercode === user.usercode) {
+        clearAuthToken(); user = null; accountUsers = []; location.hash = '#login'; render();
+        return;
+      }
+      user = await apiRequest('/auth/me'); await loadAccountData(); render(); toast('Đã cập nhật tài khoản trên backend.');
+      return;
+    }
+    const result=perform(state,user,action,payload);state=result.state;saveState(state);if(dialog.open)dialog.close();if(result.go){location.hash=result.go;ui.query='';ui.status='';ui.from='';ui.pageNo=1}else render();toast(result.message);
+  } catch(error) {
+    if (error.status === 401) { clearAuthToken(); user = null; accountUsers = []; if (dialog.open) dialog.close(); location.hash = '#login'; render(); return; }
+    const target=dialog.open?dialog.querySelector('#modal-error'):null;if(target)target.textContent=error.message;else toast(error.message,true);
+  }
+}
+
+document.addEventListener('submit',async e=>{
   const form=e.target;if(!(form instanceof HTMLFormElement))return;
-  if(form.matches('[data-login]')){e.preventDefault();const data=Object.fromEntries(new FormData(form));const match=state.users.find(x=>x.username===data.username);const error=form.querySelector('#login-error');if(!match||data.password!=='demo123'){error.textContent='Tên đăng nhập hoặc mật khẩu không đúng.';return}if(match.accountstatus!=='ACTIVE'){error.textContent='Tài khoản đã bị khóa/ngừng hoạt động.';return}dashboardFilters={from:'',to:'',shop:'',facility:'',status:''};dashboardExpanded=false;sessionStorage.setItem('fami-ship-user',match.usercode);sessionStorage.setItem('fami-ship-login-at',String(Date.now()));user=match;location.hash='#overview';render();return}
+  if(form.matches('[data-login]')){
+    e.preventDefault();const data=Object.fromEntries(new FormData(form));const error=form.querySelector('#login-error');
+    const submit=form.querySelector('[type=submit]');submit.disabled=true;error.textContent='';
+    try {user=await loginAccount(data.username,data.password);await loadAccountData();dashboardFilters={from:'',to:'',shop:'',facility:'',status:''};dashboardExpanded=false;location.hash='#overview';render();}
+    catch(err){error.textContent=err.message;submit.disabled=false;}
+    return;
+  }
   if(form.matches('[data-track]')){e.preventDefault();const data=Object.fromEntries(new FormData(form));const match=state.shipments.find(s=>s.shipmentcode.trim().toUpperCase()===String(data.shipmentcode).trim().toUpperCase()&&s.receiverphone===String(data.receiverphone).trim());if(!match){form.querySelector('#track-error').textContent='Không tìm thấy vận đơn khớp mã và số điện thoại.';ui.publicResult=null;return}ui.publicResult=match.shipmentcode;render();return}
   if(form.matches('[data-quick]')){e.preventDefault();const code=String(new FormData(form).get('code')||'').trim().toUpperCase();const s=state.shipments.find(x=>x.shipmentcode===code)||state.shipments.find(x=>state.parcels.some(p=>p.parcelcode===code&&p.shipmentcode===x.shipmentcode));if(!s||!visibleShipments(state,user).some(x=>x.shipmentcode===s.shipmentcode)){toast('Không tìm thấy mã trong phạm vi của bạn.',true);return}location.hash=`#shipments/${s.shipmentcode}`;return}
   if(form.matches('[data-dashboard-filter]')){e.preventDefault();const values=Object.fromEntries(new FormData(form));if(values.from&&values.to&&values.from>values.to){toast('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.',true);return}dashboardFilters={from:'',to:'',shop:'',facility:'',status:'',...values};dashboardExpanded=false;dashboardUpdated=new Date();render();return}
@@ -462,7 +517,7 @@ document.addEventListener('click',async e=>{
   if(target.dataset.modal){openModal(target.dataset.modal,target.dataset.id||'');return}
   if(target.dataset.run){if(target.dataset.confirm&&!window.confirm(target.dataset.confirm))return;execute(target.dataset.run,JSON.parse(target.dataset.payload||'{}'));return}
   if(target.hasAttribute('data-close')){dialog.close();return}
-  if(target.hasAttribute('data-logout')){sessionStorage.removeItem('fami-ship-user');sessionStorage.removeItem('nelms-user');sessionStorage.removeItem('fami-ship-login-at');sessionStorage.removeItem('nelms-login-at');user=null;location.hash='#login';render();return}
+  if(target.hasAttribute('data-logout')){await logoutAccount().catch(()=>{});user=null;accountUsers=[];accountRoles=[];location.hash='#login';render();return}
   if(target.dataset.copy){try{await navigator.clipboard.writeText(target.dataset.copy);toast(`Đã sao chép ${target.dataset.copy}.`)}catch{toast('Không thể sao chép. Hãy chọn mã và sao chép thủ công.',true)}return}
   if(target.dataset.sort){if(ui.sort===target.dataset.sort)ui.dir*=-1;else{ui.sort=target.dataset.sort;ui.dir=1}render();return}
   if(target.dataset.page){ui.pageNo+=target.dataset.page==='next'?1:-1;render();return}
@@ -483,7 +538,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('click',e=>{
   const target=e.target.closest('[data-dashboard-reset],[data-dashboard-refresh],[data-dashboard-expand],[data-dashboard-status],[data-dashboard-facility],[data-dashboard-period]');if(!target||!user)return;
   if(target.hasAttribute('data-dashboard-reset')){dashboardFilters={from:'',to:'',shop:'',facility:'',status:''};dashboardExpanded=false;}
-  if(target.hasAttribute('data-dashboard-refresh')){state=loadState();user=state.users.find(u=>u.usercode===user.usercode&&u.accountstatus==='ACTIVE')||null;dashboardUpdated=new Date();}
+  if(target.hasAttribute('data-dashboard-refresh')){state=loadState();const profiles=[user,...accountUsers].filter(Boolean);const codes=new Set(profiles.map(x=>x.usercode));state.users=[...state.users.filter(x=>!codes.has(x.usercode)),...profiles];dashboardUpdated=new Date();}
   if(target.hasAttribute('data-dashboard-expand'))dashboardExpanded=!dashboardExpanded;
   if(target.hasAttribute('data-dashboard-status'))dashboardFilters.status=target.dataset.dashboardStatus;
   if(target.hasAttribute('data-dashboard-facility'))dashboardFilters.facility=target.dataset.dashboardFacility;
@@ -504,9 +559,26 @@ document.addEventListener('change',e=>{
   if(target.matches('[data-select-page]')&&tableContext){tableContext.pageRows.forEach(r=>{const id=String(r[tableContext.idKey]);target.checked?ui.selected.add(id):ui.selected.delete(id)});render();return}
   if(target.matches('[data-column]')){const prefs=listPrefs();prefs.hidden=target.checked?prefs.hidden.filter(k=>k!==target.dataset.column):[...prefs.hidden,target.dataset.column];saveListPrefs(prefs);render();document.querySelector('.column-picker').open=true;return}
 });
-window.addEventListener('hashchange',()=>{clearList();render();window.scrollTo(0,0)});
+window.addEventListener('hashchange',async()=>{
+  clearList();
+  if (user && authToken()) {
+    try { user = await apiRequest('/auth/me'); if (user.role === 'ADMIN' && ['users','permissions','scopes'].includes(key().page)) await loadAccountData(); }
+    catch (error) { if (error.status === 401) { clearAuthToken(); user = null; accountUsers = []; location.hash = '#login'; } }
+  }
+  render();window.scrollTo(0,0);
+});
 
-// Demo session expiry is intentionally local; production authentication belongs on the server.
-if(user&&Date.now()-Number(sessionStorage.getItem('fami-ship-login-at')||sessionStorage.getItem('nelms-login-at')||0)>8*60*60*1000){user=null;sessionStorage.removeItem('fami-ship-user');sessionStorage.removeItem('nelms-user');toast('Phiên demo đã hết hạn. Vui lòng đăng nhập lại.',true)}
-if(!location.hash)location.hash=user?'#overview':'#login';
-render();
+async function initialize() {
+  sessionStorage.removeItem('fami-ship-user');
+  sessionStorage.removeItem('nelms-user');
+  sessionStorage.removeItem('fami-ship-login-at');
+  sessionStorage.removeItem('nelms-login-at');
+  if (authToken()) {
+    try { user = await apiRequest('/auth/me'); await loadAccountData(); }
+    catch { clearAuthToken(); user = null; }
+  }
+  if (user && (!location.hash || location.hash === '#login')) location.hash = '#overview';
+  else if (!user && key().page !== 'tracking') location.hash = '#login';
+  render();
+}
+initialize();

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { api, resetDb, as, login } from './helpers.js';
 import { pool } from '../src/db.js';
 
+const accountPassword = 'S3cure-pass-2026';
+
 before(() => resetDb());
 after(() => pool.end());
 
@@ -22,13 +24,24 @@ test('a shop account only sees its own shop', async () => {
   assert.deepEqual(res.body.data.map(s => s.shopcode), ['SHOP001']);
 });
 
-test('admin creates a user who can log in with demo123', async () => {
+test('admin creates a user with an individual password', async () => {
   const admin = await as('quantri');
-  const res = await admin.post('/api/users').send({ username: 'test.shop', fullname: 'Shop thử', role: 'SHOP' });
+  const res = await admin.post('/api/users').send({ username: 'test.shop', fullname: 'Shop thử', role: 'SHOP', password: accountPassword });
   assert.equal(res.status, 201);
-  assert.equal(res.body.message, 'Đã tạo tài khoản demo. Mật khẩu demo chung: demo123.');
-  assert.ok(await login('test.shop'));
-  assert.equal((await admin.post('/api/users').send({ username: 'test.shop', fullname: 'Trùng', role: 'SHOP' })).status, 409);
+  assert.equal(res.body.message, 'Đã tạo tài khoản.');
+  assert.ok(await login('test.shop', accountPassword));
+  assert.equal((await api().post('/api/auth/login').send({ username: 'test.shop', password: 'demo123' })).status, 401);
+  assert.equal((await admin.post('/api/users').send({ username: 'short-pass', fullname: 'Thiếu', role: 'SHOP', password: 'short' })).status, 422);
+  assert.equal((await admin.post('/api/users').send({ username: 'test.shop', fullname: 'Trùng', role: 'SHOP', password: accountPassword })).status, 409);
+});
+
+test('admin resets a password and revokes old sessions', async () => {
+  const token = await login('test.shop', accountPassword);
+  const admin = await as('quantri');
+  assert.equal((await admin.put('/api/users/U012/password').send({ password: 'Another-pass-2026' })).status, 200);
+  assert.equal((await api().get('/api/auth/me').set('Authorization', `Bearer ${token}`)).status, 401);
+  assert.equal((await api().post('/api/auth/login').send({ username: 'test.shop', password: accountPassword })).status, 401);
+  assert.ok(await login('test.shop', 'Another-pass-2026'));
 });
 
 test('non-admin cannot create users', async () => {
@@ -71,7 +84,8 @@ test('setPermission turns a page off for a role', async () => {
 
 test('changeRole updates the role and revokes sessions', async () => {
   const admin = await as('quantri');
-  const user = await as('test.shop');
+  const token = await login('test.shop', 'Another-pass-2026');
+  const user = { get: path => api().get(path).set('Authorization', `Bearer ${token}`) };
   const res = await admin.put('/api/users/U012/role').send({ role: 'MANAGER' });
   assert.equal(res.status, 200);
   assert.equal(res.body.data.role, 'MANAGER');

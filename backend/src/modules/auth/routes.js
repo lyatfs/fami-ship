@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { query } from '../../db.js';
 import { authenticate, bearer } from '../../middleware/auth.js';
-import { login, logout, profileWithPermissions, resolveSession } from './service.js';
+import { login, logout, profileWithPermissions, resolveSession, changePassword } from './service.js';
+import { action } from '../../lib/action.js';
 
 export const authRoutes = Router();
 
@@ -24,3 +25,5 @@ authRoutes.post('/logout', async (req, res) => {
 authRoutes.get('/me', authenticate, async (req, res) => {
   res.json({ data: await profileWithPermissions({ query }, req.user.usercode) });
 });
+
+authRoutes.post('/change-password', authenticate, action('changePassword', changePassword));

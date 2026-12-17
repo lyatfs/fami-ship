@@ -18,6 +18,7 @@ Tiền tố `/api`. Thân yêu cầu và phản hồi là JSON; tên trường g
 | POST | `/auth/login` | `{ username, password }` → `{ token, expiresAt, user }`. `user` có `role`, `shops`, `facilities`, `areas`, `permissions` (các trang được mở) |
 | POST | `/auth/logout` | 204, thu hồi phiên. Gọi lặp vẫn 204 |
 | GET | `/auth/me` | Người dùng hiện tại (cùng dạng `user` ở trên) |
+| POST | `/auth/change-password` | `{ currentPassword, newPassword }`; đổi mật khẩu và thu hồi mọi phiên đang mở |
 | GET | `/health` | `{ status: 'ok', db: true }` |
 
 ## Danh mục (mọi vai trò)
@@ -88,7 +89,8 @@ Thân yêu cầu dùng đúng tên trường payload của app. Mã trên đư�
 | approveSettlement | POST `/settlements/:code/approve` (idem) | MANAGER | — |
 | markSettlementPaid | POST `/settlements/:code/paid` | ACCOUNTANT | — |
 | disputeSettlement | POST `/settlements/:code/dispute` | SHOP, ACCOUNTANT | reason |
-| createUser | POST `/users` | ADMIN | username, fullname, role, phonenumber? (mật khẩu `demo123`) |
+| createUser | POST `/users` | ADMIN | username, fullname, role, password (12–72 byte), phonenumber? |
+| resetPassword | PUT `/users/:usercode/password` | ADMIN | password (12–72 byte); thu hồi mọi phiên của tài khoản |
 | toggleUser | POST `/users/:usercode/toggle` | ADMIN | — |
 | changeRole | PUT `/users/:usercode/role` | ADMIN | role |
 | setScope | PUT `/users/:usercode/scope` | ADMIN | field (`shops`/`facilities`/`areas`), values (mảng hoặc chuỗi "a,b") |

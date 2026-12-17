@@ -68,6 +68,7 @@ export function shipmentStatus(state, shipmentcode) {
 export function canView(user, page, state) {
   if (!user || user.accountstatus !== 'ACTIVE') return false;
   if (!PAGE_ACCESS[page]?.includes(user.role)) return false;
+  if (Array.isArray(user.permissions)) return user.permissions.includes(page);
   const overrides = state?.rolePermissions?.[user.role];
   return overrides && page in overrides ? !!overrides[page] : true;
 }

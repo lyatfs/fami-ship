@@ -3,7 +3,7 @@
 REST API và cơ sở dữ liệu PostgreSQL cho FAMI Ship. Nghiệp vụ chuyển từ `../dist/core.js`; dữ liệu mẫu (Cửa hàng An Nhiên, Nhà sách Mộc, …) chép nguyên văn từ `../dist/data.js` vào `seed/demo-data.js`.
 
 - Node.js + Express 5 + PostgreSQL 16, SQL viết tay (thư mục `migrations/`).
-- API chạy ở `http://localhost:3000/api`, xem [docs/api.md](docs/api.md).
+- API chạy ở `http://localhost:3300/api`, xem [docs/api.md](docs/api.md).
 - Mọi lệnh bên dưới chạy **trong thư mục `backend/`**.
 
 ## Cần cài
@@ -49,19 +49,19 @@ Chỉ cần **một** trong hai cách A hoặc B.
 
 ```powershell
 Copy-Item .env.example .env      # Cách B: mở .env, đổi 5433 -> 5432
+# Đổi JWT_SECRET trong .env thành chuỗi ngẫu nhiên trước khi chạy API.
 npm install
-npm run db:reset                 # tạo bảng và nạp toàn bộ dữ liệu mẫu
-npm run dev                      # http://localhost:3000
+npm run db:bootstrap             # tạo bảng, danh mục và duy nhất tài khoản admin
+npm run dev                      # http://localhost:3300
 ```
 
 Thử nhanh:
 
 ```powershell
-Invoke-RestMethod http://localhost:3000/api/health
-$login = Invoke-RestMethod http://localhost:3000/api/auth/login -Method Post -ContentType 'application/json' `
-  -Body '{"username":"shop.an","password":"demo123"}'
-Invoke-RestMethod http://localhost:3000/api/shipments -Headers @{ Authorization = "Bearer $($login.data.token)" }
+Invoke-RestMethod http://localhost:3300/api/health
 ```
+
+Mở `http://127.0.0.1:4173` sau khi chạy Vite ở thư mục gốc. Đăng nhập bằng `admin` và mật khẩu ngẫu nhiên mà `db:bootstrap` in ra.
 
 ### 3. Tắt
 
@@ -107,15 +107,11 @@ Sau đó đổi cổng trong `.env` thành `5432`.
 ```bash
 cp .env.example .env
 npm install
-npm run db:reset
-npm run dev                          # http://localhost:3000
+npm run db:bootstrap
+npm run dev                          # http://localhost:3300
 ```
 
-```bash
-TOKEN=$(curl -s localhost:3000/api/auth/login -H 'Content-Type: application/json' \
-  -d '{"username":"shop.an","password":"demo123"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).data.token')
-curl -s localhost:3000/api/shipments -H "Authorization: Bearer $TOKEN"
-```
+Mở `http://127.0.0.1:4173` sau khi chạy Vite ở thư mục gốc. Đăng nhập bằng `admin` và mật khẩu ngẫu nhiên mà `db:bootstrap` in ra.
 
 ### 3. Tắt
 
@@ -133,9 +129,10 @@ sudo systemctl stop postgresql       # Cách B
 | --- | --- |
 | `npm run dev` | Chạy API, tự khởi động lại khi sửa code |
 | `npm start` | Chạy API (không theo dõi file) |
-| `npm run db:reset` | Xoá sạch dữ liệu, tạo lại bảng, nạp dữ liệu mẫu |
+| `npm run db:bootstrap` | Tạo schema, danh mục và đúng một quản trị viên trên DB chưa có người dùng; không xoá dữ liệu |
+| `npm run db:reset` | Xoá sạch dữ liệu rồi nạp 11 tài khoản và nghiệp vụ mẫu; chỉ chạy trên DB test, hoặc cần `ALLOW_DEMO_RESET=yes` khi chủ động reset DB khác |
 | `npm run db:migrate` | Chỉ chạy migration mới |
-| `npm test` | Chạy 100 test trên DB `fami_ship_test` (không đụng dữ liệu chính) |
+| `npm test` | Chạy bộ test trên DB `fami_ship_test` (không đụng dữ liệu chính) |
 
 ## Biến môi trường (`.env`)
 
@@ -145,9 +142,14 @@ sudo systemctl stop postgresql       # Cách B
 | `TEST_DATABASE_URL` | `postgres://fami:fami@localhost:5433/fami_ship_test` | DB cho `npm test` |
 | `JWT_SECRET` | `change-me` | Khoá ký token, **đổi khi triển khai thật** |
 | `JWT_TTL` | `8h` | Thời hạn đăng nhập |
-| `PORT` | `3000` | Cổng API |
+| `PORT` | `3300` | Cổng API |
+| `HOST` | `127.0.0.1` | Địa chỉ API lắng nghe trong máy |
 
-## Tài khoản demo
+## Tài khoản
+
+`db:bootstrap` tạo một tài khoản `admin` với mật khẩu ngẫu nhiên in ra một lần; chỉ bản băm được lưu trong PostgreSQL. Quản trị viên tạo tài khoản khác ở mục **Tài khoản**, đặt mật khẩu riêng và gán phạm vi trong mục **Phạm vi dữ liệu**. Mỗi người có thể đổi mật khẩu qua nút ở thanh trên cùng. Chạy lại `db:bootstrap` trên DB đã có tài khoản sẽ từ chối, không ghi đè dữ liệu.
+
+Danh sách dưới đây chỉ xuất hiện khi chủ động chạy `db:reset` để nạp dữ liệu kiểm thử.
 
 Mật khẩu chung: `demo123`.
 
@@ -172,14 +174,14 @@ Mật khẩu chung: `demo123`.
 | `ECONNREFUSED 127.0.0.1:5433` | PostgreSQL chưa chạy (mở Docker Desktop / `docker compose up -d db`), hoặc đang dùng cách B mà chưa đổi cổng thành `5432` |
 | `password authentication failed for user "fami"` | Chưa tạo user `fami` (cách B, bước tạo DB) hoặc sai mật khẩu trong `.env` |
 | `database "fami_ship_test" does not exist` khi `npm test` | Tạo thêm DB test như hướng dẫn cách B; với Docker, xoá volume cũ rồi chạy lại: `docker compose down -v` → `docker compose up -d db` |
-| `Error: listen EADDRINUSE :::3000` | Cổng 3000 đang bận, đổi `PORT` trong `.env` |
+| `Error: listen EADDRINUSE :::3300` | Cổng 3300 đang bận, đổi `PORT` trong `.env` và địa chỉ proxy trong `vite.config.js` |
 | `npm test` báo không tìm thấy file test | Cần Node.js 22 trở lên (`node -v`) |
 | PowerShell: `npm.ps1 cannot be loaded because running scripts is disabled` | Chạy một lần `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, hoặc gõ `npm.cmd` thay cho `npm` |
 | Windows: `docker: command not found` / `error during connect` | Docker Desktop chưa mở hoặc chưa sẵn sàng; mở lại và đợi biểu tượng cá voi chuyển xanh |
 
 ## Lưu ý
 
-- **Chưa bật CORS.** Nếu giao diện chạy ở cổng khác (vd. `http://localhost:4173`) và gọi thẳng `http://localhost:3000/api`, trình duyệt sẽ chặn. Khi nối frontend cần một trong hai cách: thêm middleware CORS (gói `cors`) cho origin của frontend, hoặc cho frontend gọi qua proxy cùng origin (vd. `server.proxy` của Vite trỏ `/api` về `http://localhost:3000`).
+- **Vite đã proxy `/api/`** sang backend cổng 3300. Khi triển khai bản build, web server cần chuyển `/api/` về backend theo cách tương tự.
 - **Đổi `JWT_SECRET`** khi chạy ở môi trường thật; giá trị mặc định `change-me` chỉ dùng để demo.
 - **PostgreSQL không tự chạy khi khởi động máy.** Mỗi lần dùng phải bật Docker (Windows: mở Docker Desktop; Linux: `sudo systemctl start docker`) rồi `docker compose up -d db`, hoặc bật service PostgreSQL ở cách B, trước khi `npm run dev`. Container không đặt `restart`, nên tắt Docker là PostgreSQL tắt theo.
 - **Lỗi 409 "Dữ liệu đang được cập nhật, vui lòng thử lại."** là xung đột khi hai người cùng sửa một dữ liệu; frontend nên cho thử lại.

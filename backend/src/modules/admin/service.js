@@ -5,6 +5,7 @@ import { nextCode } from '../../lib/codes.js';
 import { loadUserProfile } from '../../lib/users.js';
 import { text } from '../../lib/list.js';
 import { revokeUserSessions } from '../auth/service.js';
+import { requirePassword } from '../../lib/password.js';
 
 const SCOPE_TABLES = {
   shops: { table: 'user_shops', column: 'shopcode', source: 'SELECT shopcode AS code FROM shops' },
@@ -26,14 +27,24 @@ export async function createUser({ client, user, body }) {
   const fullname = text(body.fullname);
   if (!username || !fullname) throw invalid('Cần tên đăng nhập và họ tên.');
   if (!ROLES.includes(body.role)) throw invalid('Nhóm người dùng không hợp lệ.');
+  const password = requirePassword(body.password);
   if ((await client.query('SELECT 1 FROM users WHERE username = $1', [username])).rowCount) throw conflict('Tên đăng nhập đã tồn tại.');
   const usercode = await nextCode(client, 'users', 'usercode', 'U');
-  const passwordhash = await bcrypt.hash('demo123', 10);
+  const passwordhash = await bcrypt.hash(password, 12);
   await client.query(`INSERT INTO users (usercode, username, fullname, passwordhash, phonenumber, accountstatus) VALUES ($1,$2,$3,$4,$5,'ACTIVE')`,
     [usercode, username, fullname, passwordhash, text(body.phonenumber) || null]);
   await client.query('INSERT INTO user_roles (usercode, rolecode) VALUES ($1,$2)', [usercode, body.role]);
   const created = await loadUserProfile(client, usercode);
-  return { status: 201, data: created, entity: usercode, detail: { after: created }, message: 'Đã tạo tài khoản demo. Mật khẩu demo chung: demo123.' };
+  return { status: 201, data: created, entity: usercode, detail: { after: created }, message: 'Đã tạo tài khoản.' };
+}
+
+export async function resetPassword({ client, user, params, body }) {
+  requireRole(user, ['ADMIN']);
+  const target = await lockUser(client, params.usercode);
+  const password = requirePassword(body.password);
+  await client.query('UPDATE users SET passwordhash = $2 WHERE usercode = $1', [target.usercode, await bcrypt.hash(password, 12)]);
+  await revokeUserSessions(client, target.usercode);
+  return { data: { usercode: target.usercode }, entity: target.usercode, message: 'Đã đặt lại mật khẩu và thu hồi các phiên đăng nhập.' };
 }
 
 export async function toggleUser({ client, user, params }) {

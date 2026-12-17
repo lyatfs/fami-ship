@@ -5,7 +5,7 @@ import { PAGE_ACCESS, PAGE_TITLES, pagePermission } from '../src/lib/access.js';
 import { deriveShipmentStatus } from '../src/lib/events.js';
 import { settlementTotals, includedAmount } from '../src/lib/settlement.js';
 
-const SERVICE_AREAS = [
+export const SERVICE_AREAS = [
   { serviceareacode: 'HN', provincecode: 'HN', provincename: 'Hà Nội', facilitycode: 'HN01' },
   { serviceareacode: 'DN', provincecode: 'DN', provincename: 'Đà Nẵng', facilitycode: 'DN01' },
   { serviceareacode: 'HCM', provincecode: 'HCM', provincename: 'TP. Hồ Chí Minh', facilitycode: 'HCM01' },
