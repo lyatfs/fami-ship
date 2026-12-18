@@ -19,7 +19,7 @@ npm run dev
 
 Trước khi đăng nhập, khởi động PostgreSQL và backend theo [hướng dẫn backend](backend/README.md). Với cơ sở dữ liệu mới, chạy `npm run db:bootstrap` trong `backend/` để tạo duy nhất một quản trị viên. Lệnh in mật khẩu ngẫu nhiên một lần; các tài khoản còn lại được quản trị viên tạo trong mục **Tài khoản** với mật khẩu riêng.
 
-Mở `http://127.0.0.1:4173` và nhập tên đăng nhập, mật khẩu. Vite chuyển các yêu cầu `/api` đến backend ở cổng 3300. Tài khoản, phiên đăng nhập, quyền xem phân hệ và phạm vi tài khoản được lưu trong PostgreSQL.
+Mở `http://127.0.0.1:4173` và nhập tên đăng nhập, mật khẩu. Vite chuyển các yêu cầu `/api` đến backend ở cổng 3300. Tài khoản, danh mục, vận đơn, kiện, nhiệm vụ vận hành, COD và đối soát đều được lưu trong PostgreSQL. Với DB mới, quản trị viên tạo Shop, kho, vùng, tuyến và phương tiện ở **Phạm vi dữ liệu**, rồi tạo tài khoản nghiệp vụ ở **Tài khoản**.
 
 ```powershell
 npm test
@@ -37,12 +37,12 @@ Các sửa sau kiểm tra độc lập ngày 14/12/2026: lấy hàng có kết q
 
 Giao diện có các phân hệ hợp nhất từ 34 màn hình đặc tả: tổng quan, vận đơn, lấy hàng, tiếp nhận kho, tồn kho, chuyến, giao hàng, hoàn hàng, sự cố, COD, nộp tiền, đối soát, báo cáo, tài khoản, phân quyền và phạm vi dữ liệu. Có lọc, tìm kiếm, phân trang, chi tiết, lịch sử trạng thái và thao tác chuyển trạng thái theo vai trò.
 
-Đăng nhập và quản trị tài khoản đã dùng backend PostgreSQL. Các màn nghiệp vụ hiện vẫn thao tác trên dữ liệu mô phỏng trong `localStorage`; chúng chưa đồng bộ với API. Luồng vận chuyển hoàn đi qua chuyến vận tải, kiểm nhận từng chặng và bàn giao thực tế. Hướng dẫn module kho, phân loại và vận tải: [docs/warehouse-module.md](docs/warehouse-module.md). Công thức phí, danh mục dịch vụ, ma trận quyền chi tiết, giới hạn lần giao, xử lý COD thiếu và công thức báo cáo cần được nhóm nghiệp vụ chốt trước khi xây hệ thống vận hành.
+Đăng nhập, danh mục và các màn nghiệp vụ gọi backend API và lưu trong PostgreSQL. Luồng vận chuyển hoàn đi qua chuyến vận tải, kiểm nhận từng chặng và bàn giao thực tế. Hướng dẫn module kho, phân loại và vận tải: [docs/warehouse-module.md](docs/warehouse-module.md). Công thức phí, danh mục dịch vụ, SLA và KPI cần được nhóm nghiệp vụ chốt trước khi dùng để tính toán tự động.
 
 
 ## Giao diện FAMI Ship
 
-Nhận diện FAMI Ship áp dụng cho trang đăng nhập, menu, tiêu đề trình duyệt, favicon, tra cứu công khai và tên file CSV. Khóa dữ liệu cũ được giữ để không mất dữ liệu mẫu đã thao tác.
+Nhận diện FAMI Ship áp dụng cho trang đăng nhập, menu, tiêu đề trình duyệt, favicon, tra cứu công khai và tên file CSV.
 
 Menu phân nhóm Đơn hàng, Kho & vận tải, Giao hàng, Tài chính và Cấu hình. Các danh sách có tab trạng thái, từ khóa, khoảng ngày, lưu bộ lọc riêng theo tài khoản, chọn nhiều dòng, ẩn/hiện cột và xuất CSV theo dữ liệu đang lọc hoặc đang chọn.
 

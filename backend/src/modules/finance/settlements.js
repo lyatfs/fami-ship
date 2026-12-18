@@ -61,10 +61,12 @@ export async function createSettlement({ client, user, body: p }) {
       shippingfeededuction: s.shippingfeepayer === 'SHOP' ? Number(s.actualshippingfee || 0) : 0, returnfeededuction: returnfee, otherdeduction: 0 });
   }
   const totals = settlementTotals(details);
+  const period = text(p.settlementperiod) || new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', month: '2-digit', year: 'numeric' }).format(new Date());
+  if (!/^(0[1-9]|1[0-2])\/\d{4}$/.test(period)) throw invalid('Kỳ đối soát phải theo dạng MM/YYYY.');
   const settlementcode = await nextCode(client, 'settlements', 'settlementcode', 'DS');
   await client.query(`INSERT INTO settlements (settlementcode, shopcode, settlementperiod, settlementstatus, totalcod, shippingfeedeductions, returnfeedeductions,
     otherdeductions, feesdeductions, amountpayable, shopreceivable, amountpaid) VALUES ($1,$2,$3,'DRAFT',$4,$5,$6,$7,$8,$9,$10,0)`,
-  [settlementcode, p.shopcode, text(p.settlementperiod) || '12/2026', totals.totalcod, totals.shippingfeedeductions, totals.returnfeedeductions,
+  [settlementcode, p.shopcode, period, totals.totalcod, totals.shippingfeedeductions, totals.returnfeedeductions,
     totals.otherdeductions, totals.feesdeductions, totals.amountpayable, totals.shopreceivable]);
   for (const d of details) {
     await client.query(`INSERT INTO settlement_details (settlementcode, shipmentcode, codtransactioncode, codincludedamount, shippingfeededuction,
@@ -102,7 +104,7 @@ export async function markSettlementPaid({ client, user, params }) {
   const row = await lockSettlement(client, params.code);
   if (row.settlementstatus !== 'APPROVED') throw conflict('Đợt chưa được duyệt.');
   await client.query(`UPDATE settlements SET amountpaid = amountpayable, settlementstatus = 'PAID' WHERE settlementcode = $1`, [row.settlementcode]);
-  return { data: await reload(client, row.settlementcode), entity: row.settlementcode, message: 'Đã ghi nhận quyết toán mô phỏng.' };
+  return { data: await reload(client, row.settlementcode), entity: row.settlementcode, message: 'Đã ghi nhận thanh toán.' };
 }
 
 export async function disputeSettlement({ client, user, params, body: p }) {

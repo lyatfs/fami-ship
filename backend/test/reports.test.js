@@ -37,7 +37,7 @@ test('dispatcher summary has no finance figures', async () => {
 });
 
 test('public tracking hides private events and personal data', async () => {
-  const res = await api().get('/api/public/tracking/VD20261208017');
+  const res = await api().post('/api/public/tracking').send({ code: 'VD20261208017', receiverphone: '0910000017' });
   assert.equal(res.status, 200);
   assert.equal(res.body.data.shipmentcode, 'VD20261208017');
   const text = JSON.stringify(res.body);
@@ -47,12 +47,18 @@ test('public tracking hides private events and personal data', async () => {
 });
 
 test('public tracking accepts a parcel code', async () => {
-  const res = await api().get('/api/public/tracking/K20261208009');
+  const res = await api().post('/api/public/tracking').send({ code: 'K20261208009', receiverphone: '0910000009' });
   assert.equal(res.body.data.shipmentcode, 'VD20261208009');
 });
 
 test('public tracking of an unknown code is 404', async () => {
-  const res = await api().get('/api/public/tracking/KHONGCO');
+  const res = await api().post('/api/public/tracking').send({ code: 'KHONGCO', receiverphone: '0910000009' });
   assert.equal(res.status, 404);
   assert.equal(res.body.error.message, 'Không tìm thấy vận đơn.');
+});
+
+test('public tracking requires the matching receiver phone', async () => {
+  const res = await api().post('/api/public/tracking').send({ code: 'VD20261208009', receiverphone: '0910000017' });
+  assert.equal(res.status, 404);
+  assert.equal((await api().get('/api/public/tracking/VD20261208009')).status, 404);
 });

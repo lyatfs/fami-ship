@@ -1,7 +1,15 @@
 import { securedRouter } from '../../middleware/auth.js';
 import { query } from '../../db.js';
+import { action } from '../../lib/action.js';
+import { saveShop, saveFacility, saveServiceArea, saveRoute, saveVehicle } from './service.js';
 
 export const catalogRoutes = securedRouter();
+
+catalogRoutes.put('/shops/:code', action('saveShop', saveShop));
+catalogRoutes.put('/facilities/:code', action('saveFacility', saveFacility));
+catalogRoutes.put('/service-areas/:code', action('saveServiceArea', saveServiceArea));
+catalogRoutes.put('/routes/:code', action('saveRoute', saveRoute));
+catalogRoutes.put('/vehicles/:code', action('saveVehicle', saveVehicle));
 
 catalogRoutes.get('/shops', async (req, res) => {
   const shopOnly = req.user.role === 'SHOP';

@@ -14,11 +14,11 @@ export const FACILITIES = [
 ];
 
 export const ROUTES = [
-  { routecode: 'RT001', sourcefacilitycode: 'HN01', destinationfacilitycode: 'DN01' },
-  { routecode: 'RT002', sourcefacilitycode: 'DN01', destinationfacilitycode: 'HCM01' },
-  { routecode: 'RT003', sourcefacilitycode: 'HCM01', destinationfacilitycode: 'CT01' },
-  { routecode: 'RT004', sourcefacilitycode: 'HN01', destinationfacilitycode: 'HCM01' },
-  { routecode: 'RT005', sourcefacilitycode: 'HCM01', destinationfacilitycode: 'HN01' },
+  { routecode: 'RT001', sourcefacilitycode: 'HN01', destinationfacilitycode: 'DN01', distance: 760, estimatedtraveltime: 840 },
+  { routecode: 'RT002', sourcefacilitycode: 'DN01', destinationfacilitycode: 'HCM01', distance: 960, estimatedtraveltime: 1080 },
+  { routecode: 'RT003', sourcefacilitycode: 'HCM01', destinationfacilitycode: 'CT01', distance: 170, estimatedtraveltime: 210 },
+  { routecode: 'RT004', sourcefacilitycode: 'HN01', destinationfacilitycode: 'HCM01', distance: 1720, estimatedtraveltime: 1920 },
+  { routecode: 'RT005', sourcefacilitycode: 'HCM01', destinationfacilitycode: 'HN01', distance: 1720, estimatedtraveltime: 1920 },
 ];
 
 export const VEHICLES = [

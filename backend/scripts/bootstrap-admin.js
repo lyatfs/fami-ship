@@ -4,8 +4,7 @@ import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { pool } from '../src/db.js';
 import { migrate } from './migrate.js';
-import { SHOPS, FACILITIES, ROUTES, VEHICLES, ROLE_NAMES } from '../seed/demo-data.js';
-import { SERVICE_AREAS } from '../seed/seed.js';
+import { ROLE_NAMES } from '../seed/demo-data.js';
 import { STATUS_CATALOG, STATUS_TRANSITIONS } from '../seed/statuses.js';
 import { PAGE_ACCESS, PAGE_TITLES, pagePermission } from '../src/lib/access.js';
 import { requirePassword } from '../src/lib/password.js';
@@ -27,11 +26,6 @@ export async function bootstrapAdmin(client, { username = 'admin', fullname = 'Q
     if ((await client.query('SELECT 1 FROM users LIMIT 1')).rowCount) {
       throw new Error('Cơ sở dữ liệu đã có tài khoản. Lệnh khởi tạo chỉ dùng cho cơ sở dữ liệu chưa có người dùng.');
     }
-    for (const row of SHOPS) await insert(client, 'shops', row);
-    for (const row of FACILITIES) await insert(client, 'facilities', row);
-    for (const row of SERVICE_AREAS) await insert(client, 'service_areas', row);
-    for (const row of ROUTES) await insert(client, 'routes', row);
-    for (const row of VEHICLES) await insert(client, 'vehicles', row);
     for (const [rolecode, rolename] of Object.entries(ROLE_NAMES)) await insert(client, 'roles', { rolecode, rolename });
     for (const page of Object.keys(PAGE_ACCESS)) await insert(client, 'permissions', { permissioncode: pagePermission(page), permissionname: PAGE_TITLES[page] });
     for (const [page, roles] of Object.entries(PAGE_ACCESS)) {

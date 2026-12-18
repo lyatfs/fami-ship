@@ -23,12 +23,13 @@ test('a COD shipment goes from creation to a paid settlement through the API onl
   ok(await picker.post(`/api/pickup-tasks/${pickup.pickuptaskcode}/handover`));
   assert.equal(await parcelStatus(pc), 'PICKED_UP');
 
-  ok(await khoHn.post('/api/receipts').send({ parcelcode: pc, facilitycode: 'HN01' }), 201);
+  ok(await khoHn.post('/api/receipts').send({ parcelcode: pc, facilitycode: 'HN01', pickuptaskcode: pickup.pickuptaskcode }), 201);
   assert.equal(await parcelStatus(pc), 'AT_SOURCE_FACILITY');
 
   ok(await dispatch.post(`/api/parcels/${pc}/sort`).send({ finalfacilitycode: 'HCM01' }));
   const trip = ok(await dispatch.post('/api/trips').send({ routecode: 'RT004', vehiclecode: 'XE003' }), 201);
   ok(await dispatch.post(`/api/trips/${trip.tripcode}/parcels`).send({ parcelcode: pc }));
+  ok(await dispatch.post(`/api/trips/${trip.tripcode}/ready`));
   ok(await khoHn.post(`/api/trips/${trip.tripcode}/load`).send({ parcelcode: pc }));
   ok(await khoHn.post(`/api/trips/${trip.tripcode}/depart`));
   assert.equal(await parcelStatus(pc), 'IN_TRANSIT');
@@ -55,7 +56,7 @@ test('a COD shipment goes from creation to a paid settlement through the API onl
   assert.equal(paid.settlementstatus, 'PAID');
   assert.equal(paid.amountpaid, 200000);
 
-  const tracking = ok(await api().get(`/api/public/tracking/${sc}`));
+  const tracking = ok(await api().post('/api/public/tracking').send({ code: sc, receiverphone: NEW_SHIPMENT.receiverphone }));
   assert.equal(tracking.shipmentstatus, 'DELIVERED');
   assert.ok(tracking.events.length >= 7, `only ${tracking.events.length} public events`);
 });

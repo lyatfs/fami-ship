@@ -81,6 +81,28 @@ export async function reassignDelivery({ client, user, params, body: p }) {
   return { data: await getDeliveryTask(client, user, task.deliverytaskcode), entity: task.deliverytaskcode, detail: { before: task.shipperusercode, after: worker.usercode }, message: 'Đã đổi Shipper.' };
 }
 
+export async function startDelivery({ client, user, params }) {
+  requireRole(user, ['SHIPPER']);
+  const task = await lockTask(client, params.code);
+  if (task.shipperusercode !== user.usercode || task.taskstatus !== 'ASSIGNED') throw notFound('Nhiệm vụ không thuộc bạn hoặc đã bắt đầu.');
+  const parcel = await lockParcel(client, task.parcelcode);
+  if (parcel.parcelstatus !== 'OUT_FOR_DELIVERY') throw conflict('Kiện chưa ở trạng thái đang giao.');
+  await assertNoBlockingIncident(client, parcel.parcelcode);
+  await client.query(`UPDATE delivery_tasks SET taskstatus='IN_PROGRESS' WHERE deliverytaskcode=$1`, [task.deliverytaskcode]);
+  return { data: await getDeliveryTask(client, user, task.deliverytaskcode), entity: task.deliverytaskcode, message: 'Đã bắt đầu giao.' };
+}
+
+export async function cancelDelivery({ client, user, params }) {
+  requireRole(user, ['DISPATCH']);
+  const task = await lockTask(client, params.code);
+  const parcel = await lockParcel(client, task.parcelcode);
+  await assertParcelInScope(client, user, parcel.parcelcode);
+  if (task.taskstatus !== 'ASSIGNED' || parcel.parcelstatus !== 'OUT_FOR_DELIVERY') throw conflict('Chỉ thu hồi nhiệm vụ chưa bắt đầu.');
+  await client.query(`UPDATE delivery_tasks SET taskstatus='CANCELLED' WHERE deliverytaskcode=$1`, [task.deliverytaskcode]);
+  await setParcelStatus(client, { parcel, status: 'AT_DESTINATION', user, note: `Thu hồi nhiệm vụ ${task.deliverytaskcode}`, ispublic: false });
+  return { data: await getDeliveryTask(client, user, task.deliverytaskcode), entity: task.deliverytaskcode, message: 'Đã thu hồi nhiệm vụ.' };
+}
+
 // Mirrors deliveryResult in core.js, plus a cap so collected money never exceeds the shipment COD.
 export async function deliveryResult({ client, user, params, body: p }) {
   requireRole(user, ['SHIPPER']);
@@ -90,7 +112,8 @@ export async function deliveryResult({ client, user, params, body: p }) {
   const parcel = await lockParcel(client, task.parcelcode);
   if (parcel.parcelstatus !== 'OUT_FOR_DELIVERY') throw conflict('Kiện chưa ở trạng thái đang giao.');
   const shipment = (await client.query('SELECT * FROM shipments WHERE shipmentcode = $1 FOR UPDATE', [parcel.shipmentcode])).rows[0];
-  const result = p.deliveryresult === 'SUCCESS' ? 'SUCCESS' : 'FAILED';
+  if (!['SUCCESS', 'FAILED'].includes(p.deliveryresult)) throw invalid('Kết quả giao hàng không hợp lệ.');
+  const result = p.deliveryresult;
   const collected = positive(p.amountcollected || 0, 'Tiền thực thu', true);
   if (result === 'SUCCESS' && !text(p.deliveryproof)) throw invalid('Giao thành công cần bằng chứng giao.');
   if (result === 'FAILED' && !text(p.failurereason)) throw invalid('Giao thất bại cần lý do.');

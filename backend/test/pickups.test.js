@@ -42,3 +42,26 @@ test('picker only lists their own tasks', async () => {
   assert.ok(res.body.data.length > 0);
   assert.ok(res.body.data.every(t => t.assignedusercode === 'U003'));
 });
+
+test('partial pickup persists each result and retries only the failed parcel', async () => {
+  const shipment = (await (await as('shop.an')).post('/api/shipments').send(NEW_SHIPMENT)).body.data;
+  const first = shipment.parcels[0].parcelcode;
+  const second = 'KTESTPARTIAL';
+  await pool.query(`INSERT INTO parcels (parcelcode,shipmentcode,parceldescription,weight,length,width,height,parcelcondition,parcelstatus)
+    VALUES ($1,$2,'Kiện thứ hai',1,20,20,20,'NORMAL','CREATED')`, [second, shipment.shipmentcode]);
+  const dispatch = await as('dieuphoi');
+  const task = await dispatch.post('/api/pickup-tasks').send({ shipmentcode: shipment.shipmentcode, assignedusercode: 'U003', sourcefacilitycode: 'HN01' });
+  assert.equal(task.status, 201, JSON.stringify(task.body));
+  assert.deepEqual(task.body.data.parcelcodes, [first, second]);
+  const result = await (await as('layhang')).post(`/api/pickup-tasks/${task.body.data.pickuptaskcode}/result`).send({ parcels: [
+    { parcelcode: first, pickupresult: 'SUCCESS' }, { parcelcode: second, pickupresult: 'FAILED', note: 'Người gửi chưa chuẩn bị' },
+  ] });
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(await parcelStatus(first), 'PICKED_UP');
+  assert.equal(await parcelStatus(second), 'PICKUP_ASSIGNED');
+  assert.equal((await pool.query('SELECT note FROM pickup_task_parcels WHERE pickuptaskcode=$1 AND parcelcode=$2',
+    [task.body.data.pickuptaskcode, second])).rows[0].note, 'Người gửi chưa chuẩn bị');
+  const retry = await dispatch.post('/api/pickup-tasks').send({ shipmentcode: shipment.shipmentcode, assignedusercode: 'U003', sourcefacilitycode: 'HN01' });
+  assert.equal(retry.status, 201, JSON.stringify(retry.body));
+  assert.deepEqual(retry.body.data.parcelcodes, [second]);
+});

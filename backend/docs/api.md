@@ -28,6 +28,8 @@ Tiền tố `/api`. Thân yêu cầu và phản hồi là JSON; tên trường g
 | GET | `/shops` | Shop chỉ thấy shop của mình |
 | GET | `/facilities`, `/routes`, `/vehicles`, `/service-areas` | |
 | GET | `/statuses?objecttype=Parcel` | `{ catalog, transitions }` |
+| PUT | `/shops/:code` | ADMIN: tạo hoặc cập nhật Shop |
+| PUT | `/facilities/:code`, `/service-areas/:code`, `/routes/:code`, `/vehicles/:code` | ADMIN hoặc DISPATCH trong phạm vi: tạo/cập nhật danh mục |
 
 ## Đọc dữ liệu nghiệp vụ
 
@@ -46,7 +48,8 @@ Tiền tố `/api`. Thân yêu cầu và phản hồi là JSON; tên trường g
 | GET | `/settlements`, `/settlements/:code` | settlements | Có `details` và các tổng |
 | GET | `/dashboard?from&to&shop&facility&status` | overview | Kết quả `dashboardData()` của frontend |
 | GET | `/reports/summary` | reports | Chỉ tiêu trang Báo cáo; số tài chính `null` nếu không được xem COD |
-| GET | `/public/tracking/:code` | không cần đăng nhập | Mã vận đơn hoặc mã kiện; chỉ sự kiện công khai, không có thông tin cá nhân |
+| GET | `/workspace` | đã đăng nhập | Snapshot đúng cấu trúc UI, giới hạn theo phạm vi tài khoản |
+| POST | `/public/tracking` | không cần đăng nhập | `{ code, receiverphone }`; chỉ sự kiện công khai, không có thông tin cá nhân |
 | GET | `/users` | ADMIN; DISPATCH với `?role=PICKUP\|SHIPPER` | |
 | GET | `/roles` | ADMIN | `baseline` và `pages` đang bật theo vai trò |
 
@@ -56,30 +59,41 @@ Thân yêu cầu dùng đúng tên trường payload của app. Mã trên đư�
 
 | `perform()` action | Method & path | Vai trò | Thân yêu cầu |
 | --- | --- | --- | --- |
-| createShipment | POST `/shipments` | SHOP | sendername, senderphone, senderaddress, receivername, receiverphone, receiveraddress, pickupaddress, deliveryaddress, parceldescription, weight, length, width, height, codamount, declaredvalue, externalordercode?, shippingfeepayer?, senderprovincecode?, receiverprovincecode? |
-| editShipment | PATCH `/shipments/:code` | SHOP | receivername, receiverphone, receiveraddress, deliveryaddress |
+| createShipment | POST `/shipments` | SHOP | sendername/phone/address/provincecode/districtcode, receivername/phone/address/provincecode/districtcode, pickupaddress, deliveryaddress, parceldescription, weight, length, width, height, codamount, declaredvalue, externalordercode?, shippingfeepayer? |
+| editShipment | PATCH `/shipments/:code` | SHOP | receivername, receiverphone, receiveraddress, receiverprovincecode, receiverdistrictcode, deliveryaddress |
 | cancelShipment | POST `/shipments/:code/cancel` | SHOP | — |
 | createPickup | POST `/pickup-tasks` | DISPATCH | shipmentcode, assignedusercode, sourcefacilitycode, scheduledpickuptime? |
-| pickupResult | POST `/pickup-tasks/:code/result` | PICKUP | pickupresult (`SUCCESS`/`FAILED`), note? |
+| pickupResult | POST `/pickup-tasks/:code/result` | PICKUP | `parcels: [{ parcelcode, pickupresult, note? }]`; lưu kết quả từng kiện |
 | pickupHandover | POST `/pickup-tasks/:code/handover` | PICKUP | — |
-| receiptConfirm | POST `/receipts` | WAREHOUSE | parcelcode, facilitycode, reconciliationresult?, discrepancydescription?, actualweight? |
-| resolveReceipt | POST `/receipts/:code/resolve` | WAREHOUSE, MANAGER | resolution |
-| sortParcel | POST `/parcels/:code/sort` | WAREHOUSE, DISPATCH | finalfacilitycode |
+| receiptConfirm | POST `/receipts` | WAREHOUSE | parcelcode, facilitycode, đúng một trong pickuptaskcode/tripcode; kết quả đối chiếu, tình trạng, số đo? |
+| closeReceivingSession | POST `/receipts/close-session` | WAREHOUSE | facilitycode và một nguồn; ghi MISSING cho kiện chưa kiểm đếm |
+| resolveReceipt | POST `/receipts/:code/resolve` | WAREHOUSE, MANAGER | resolution, reconciliationresult?, parcelcode? |
+| sortParcel | POST `/parcels/:code/sort` | WAREHOUSE, DISPATCH | storagelocation?; kho đích và chặng tự xác định từ vùng phục vụ/tuyến |
+| recordMeasurements | POST `/parcels/:code/measure` | WAREHOUSE | actualweight, actuallength, actualwidth, actualheight |
+| releaseHeldParcel | POST `/parcels/:code/release` | WAREHOUSE | Giải phóng kiện sau khi sự cố chặn đã xử lý |
 | receiveFailedDelivery | POST `/parcels/:code/receive-failed` | WAREHOUSE | — |
 | createTrip | POST `/trips` | DISPATCH | routecode, vehiclecode, scheduleddeparture?, scheduledarrival? |
 | addTripParcel | POST `/trips/:code/parcels` | DISPATCH | parcelcode |
+| tripReady | POST `/trips/:code/ready` | DISPATCH | Chốt danh sách kiện |
 | tripLoad | POST `/trips/:code/load` | WAREHOUSE | parcelcode |
+| tripUnload | POST `/trips/:code/unload` | WAREHOUSE | parcelcode, reason |
+| removeTripParcel | POST `/trips/:code/remove-parcel` | DISPATCH | parcelcode, reason |
+| cancelTrip | POST `/trips/:code/cancel` | DISPATCH | reason |
 | tripDepart | POST `/trips/:code/depart` | WAREHOUSE, DISPATCH | — |
 | tripArrive | POST `/trips/:code/arrive` | WAREHOUSE, DISPATCH | — |
 | tripReceive | POST `/trips/:code/receive` | WAREHOUSE | parcelcode |
 | assignDelivery | POST `/delivery-tasks` | DISPATCH | parcelcode, shipperusercode |
 | reassignDelivery | POST `/delivery-tasks/:code/reassign` | DISPATCH | shipperusercode |
+| startDelivery | POST `/delivery-tasks/:code/start` | SHIPPER | — |
+| cancelDelivery | POST `/delivery-tasks/:code/cancel` | DISPATCH | Chỉ nhiệm vụ chưa bắt đầu |
 | deliveryResult | POST `/delivery-tasks/:code/attempts` | SHIPPER | deliveryresult, amountcollected, deliveryproof?, failurereason?, note?, collectionmethod? → `{ attempt, codTransaction }` |
-| createReturn | POST `/returns` | SHOP, DISPATCH, MANAGER | parcelcode, returnreason, returnfacilitycode?, returnaddress?, returnfee?, returnfeepayer? |
+| createReturn | POST `/returns` | SHOP, DISPATCH, MANAGER | parcelcode, returnreason, returnfacilitycode, returnrecipienttype?, returnaddress?, returnfee?, returnfeepayer? |
 | decideReturn | POST `/returns/:code/decide` | MANAGER | decision (`APPROVED`/`REJECTED`) |
 | departReturn | POST `/returns/:code/depart` | DISPATCH | — |
 | receiveReturn | POST `/returns/:code/receive` | WAREHOUSE | — |
-| handoverReturn | POST `/returns/:code/handover` | WAREHOUSE | handoverstatus (`CONFIRMED`/`REJECTED`), receivedbyname, receivedbyphone?, handoverproof? |
+| cancelReturn | POST `/returns/:code/cancel` | SHOP, DISPATCH, MANAGER | reason; trước khi xuất chuyến hoàn |
+| createReturnHandover | POST `/returns/:code/handovers` | WAREHOUSE | recipienttype, recipientname?, recipientphone? |
+| confirmReturnHandover | POST `/return-handovers/:code/confirm` | WAREHOUSE | handoverstatus, receivedbyname?, receivedbyphone?, handoverproof? |
 | createIncident | POST `/incidents` | PICKUP, WAREHOUSE, DISPATCH, SHIPPER, MANAGER | parcelcode, description, incidenttype?, assignedusercode?, blocksflow? |
 | updateIncident | PATCH `/incidents/:code` | DISPATCH, WAREHOUSE, MANAGER | incidentstatus, resolution? |
 | createCash | POST `/cash-handovers` (idem) | SHIPPER | codtransactioncode, amountsubmitted |

@@ -47,6 +47,13 @@ test('collecting more than the COD amount is rejected', async () => {
   assert.equal(res.body.error.message, 'Tiền thực thu vượt số COD phải thu.');
 });
 
+test('invalid delivery result cannot silently become a failed attempt', async () => {
+  const response = await (await as('shipper.hcm')).post(`/api/delivery-tasks/${k019Task}/attempts`)
+    .send({ deliveryresult: 'UNKNOWN', failurereason: 'Sai dữ liệu' });
+  assert.equal(response.status, 422);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM delivery_attempts WHERE deliverytaskcode=$1', [k019Task])).rows[0].n, 0);
+});
+
 test('a shipper cannot update another shipper task', async () => {
   assert.equal((await (await as('shipper.hn')).post(`/api/delivery-tasks/${k019Task}/attempts`).send({ deliveryresult: 'FAILED', failurereason: 'x' })).status, 404);
 });

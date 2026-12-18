@@ -1,0 +1,10 @@
+ALTER TABLE warehouse_receipts ALTER COLUMN parcelcode DROP NOT NULL;
+ALTER TABLE warehouse_receipts ALTER COLUMN receivedat DROP NOT NULL;
+ALTER TABLE warehouse_receipts ADD COLUMN scannedcode varchar(32);
+ALTER TABLE warehouse_receipts ADD COLUMN recordedat timestamptz NOT NULL DEFAULT now();
+ALTER TABLE warehouse_receipts ADD COLUMN resolution text NOT NULL DEFAULT '';
+ALTER TABLE warehouse_receipts ADD COLUMN actuallength numeric(10,2);
+ALTER TABLE warehouse_receipts ADD COLUMN actualwidth numeric(10,2);
+ALTER TABLE warehouse_receipts ADD COLUMN actualheight numeric(10,2);
+ALTER TABLE warehouse_receipts ADD COLUMN deliverytaskcode varchar(32) REFERENCES delivery_tasks;
+ALTER TABLE incidents ADD COLUMN warehousereceiptcode varchar(32) REFERENCES warehouse_receipts;

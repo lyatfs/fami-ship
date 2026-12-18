@@ -25,17 +25,21 @@ export async function loadSnapshot(db) {
   const sd = by(settlementDetails, 'settlementcode');
 
   return {
+    version: 2,
     users,
     shops: await all(db, 'SELECT * FROM shops ORDER BY shopcode'),
     facilities: await all(db, 'SELECT * FROM facilities ORDER BY facilitycode'),
+    serviceAreas: await all(db, 'SELECT * FROM service_areas ORDER BY serviceareacode'),
     routes: await all(db, 'SELECT * FROM routes ORDER BY routecode'),
     vehicles: await all(db, 'SELECT * FROM vehicles ORDER BY vehiclecode'),
     shipments: await all(db, 'SELECT * FROM shipments ORDER BY shipmentcode'),
     parcels: await all(db, 'SELECT * FROM parcels ORDER BY parcelcode'),
     tracking: await all(db, 'SELECT * FROM tracking_events ORDER BY occurredat, trackingeventcode'),
     pickupTasks: (await all(db, 'SELECT * FROM pickup_tasks ORDER BY pickuptaskcode')).map(t => ({ ...t, parcelcodes: (pp.get(t.pickuptaskcode) || []).map(x => x.parcelcode) })),
+    pickupTaskParcels: pickupParcels,
     receipts: await all(db, 'SELECT * FROM warehouse_receipts ORDER BY warehousereceiptcode'),
     trips: (await all(db, 'SELECT * FROM trips ORDER BY tripcode')).map(t => ({ ...t, parcels: tp.get(t.tripcode) || [] })),
+    tripParcels,
     deliveryTasks: await all(db, 'SELECT * FROM delivery_tasks ORDER BY deliverytaskcode'),
     deliveryAttempts: await all(db, 'SELECT * FROM delivery_attempts ORDER BY deliveryattemptcode'),
     returns: await all(db, 'SELECT * FROM return_requests ORDER BY returnrequestcode'),
@@ -45,6 +49,7 @@ export async function loadSnapshot(db) {
     cashHandovers: (await all(db, 'SELECT * FROM cash_handovers ORDER BY cashhandovercode')).map(h => ({ ...h, details: cd.get(h.cashhandovercode) || [] })),
     settlements: (await all(db, 'SELECT * FROM settlements ORDER BY settlementcode')).map(s => ({ ...s, details: sd.get(s.settlementcode) || [] })),
     rolePermissions,
+    audit: [],
   };
 }
 

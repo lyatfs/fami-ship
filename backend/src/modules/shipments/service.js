@@ -5,7 +5,9 @@ import { parcelScope } from '../../lib/scope.js';
 import { setParcelStatus, track } from '../../lib/events.js';
 import { paged, positive, text } from '../../lib/list.js';
 
-const REQUIRED = ['sendername', 'senderphone', 'senderaddress', 'receivername', 'receiverphone', 'receiveraddress', 'pickupaddress', 'deliveryaddress', 'parceldescription'];
+const REQUIRED = ['sendername', 'senderphone', 'senderaddress', 'senderprovincecode', 'senderdistrictcode',
+  'receivername', 'receiverphone', 'receiveraddress', 'receiverprovincecode', 'receiverdistrictcode',
+  'pickupaddress', 'deliveryaddress', 'parceldescription'];
 const PHONE = /^0\d{9}$/;
 const VN_DAY = col => `(${col} AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
 
@@ -58,6 +60,8 @@ export async function createShipment({ client, user, body: p }) {
   requireRole(user, ['SHOP']);
   const shopcode = user.shops[0];
   if (!shopcode) throw notFound('Tài khoản chưa được liên kết Shop.');
+  if (!(await client.query(`SELECT 1 FROM shops WHERE shopcode=$1 AND cooperationstatus='ACTIVE'`, [shopcode])).rowCount)
+    throw conflict('Shop chưa hoạt động.');
   for (const field of REQUIRED) if (!text(p[field])) throw invalid(`Vui lòng nhập ${field}.`);
   for (const field of ['senderphone', 'receiverphone']) if (!PHONE.test(String(p[field]))) throw invalid(`${field} phải có 10 chữ số và bắt đầu bằng 0.`);
   for (const field of ['weight', 'length', 'width', 'height']) positive(p[field], field);
@@ -70,13 +74,13 @@ export async function createShipment({ client, user, body: p }) {
   const stamp = vnStamp();
   const shipmentcode = await nextCode(client, 'shipments', 'shipmentcode', `VD${stamp}`);
   const parcelcode = await nextCode(client, 'parcels', 'parcelcode', `K${stamp}`);
-  const senderprovince = text(p.senderprovincecode) || 'HN';
-  const receiverprovince = text(p.receiverprovincecode) || 'HCM';
+  const senderprovince = text(p.senderprovincecode);
+  const receiverprovince = text(p.receiverprovincecode);
   await client.query(`INSERT INTO shipments (shipmentcode, shopcode, createddate, ordersource, externalordercode, sendername, senderphone, senderaddress,
     senderprovincecode, senderdistrictcode, receivername, receiverphone, receiveraddress, receiverprovincecode, receiverdistrictcode, pickupaddress,
     deliveryaddress, pickupprovincecode, pickupdistrictcode, deliveryprovincecode, deliverydistrictcode, shippingfeepayer, codamount, declaredvalue, shipmentstatus)
     VALUES ($1,$2,now(),$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$8,$9,$13,$14,$17,$18,$19,'CREATED')`,
-  [shipmentcode, shopcode, text(p.ordersource) || 'DEMO', externalordercode, text(p.sendername), String(p.senderphone), text(p.senderaddress),
+  [shipmentcode, shopcode, text(p.ordersource) || 'MANUAL', externalordercode, text(p.sendername), String(p.senderphone), text(p.senderaddress),
     senderprovince, text(p.senderdistrictcode), text(p.receivername), String(p.receiverphone), text(p.receiveraddress), receiverprovince,
     text(p.receiverdistrictcode), text(p.pickupaddress), text(p.deliveryaddress), p.shippingfeepayer === 'RECEIVER' ? 'RECEIVER' : 'SHOP', codamount, declaredvalue]);
   await client.query(`INSERT INTO parcels (parcelcode, shipmentcode, parceldescription, weight, length, width, height, parcelcondition, parcelstatus)
@@ -90,10 +94,13 @@ export async function editShipment({ client, user, params, body: p }) {
   const shipment = await lockOwnShipment(client, user, params.code);
   if ((await client.query(`SELECT 1 FROM parcels WHERE shipmentcode = $1 AND parcelstatus <> 'CREATED'`, [shipment.shipmentcode])).rowCount)
     throw conflict('Chỉ sửa vận đơn khi mọi kiện còn ở trạng thái mới tạo.');
-  for (const field of ['receivername', 'receiverphone', 'receiveraddress', 'deliveryaddress']) if (!text(p[field])) throw invalid(`Vui lòng nhập ${field}.`);
+  for (const field of ['receivername', 'receiverphone', 'receiveraddress', 'receiverprovincecode', 'receiverdistrictcode', 'deliveryaddress'])
+    if (!text(p[field])) throw invalid(`Vui lòng nhập ${field}.`);
   if (!PHONE.test(String(p.receiverphone))) throw invalid('Số điện thoại người nhận không hợp lệ.');
-  await client.query('UPDATE shipments SET receivername = $2, receiverphone = $3, receiveraddress = $4, deliveryaddress = $5 WHERE shipmentcode = $1',
-    [shipment.shipmentcode, text(p.receivername), text(p.receiverphone), text(p.receiveraddress), text(p.deliveryaddress)]);
+  await client.query(`UPDATE shipments SET receivername=$2, receiverphone=$3, receiveraddress=$4, deliveryaddress=$5,
+    receiverprovincecode=$6, receiverdistrictcode=$7, deliveryprovincecode=$6, deliverydistrictcode=$7 WHERE shipmentcode=$1`,
+  [shipment.shipmentcode, text(p.receivername), text(p.receiverphone), text(p.receiveraddress), text(p.deliveryaddress),
+    text(p.receiverprovincecode), text(p.receiverdistrictcode)]);
   return { data: await getShipment(client, user, shipment.shipmentcode), entity: shipment.shipmentcode, message: 'Đã lưu thay đổi.' };
 }
 

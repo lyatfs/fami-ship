@@ -1,6 +1,6 @@
 # FAMI Ship Backend
 
-REST API và cơ sở dữ liệu PostgreSQL cho FAMI Ship. Nghiệp vụ chuyển từ `../dist/core.js`; dữ liệu mẫu (Cửa hàng An Nhiên, Nhà sách Mộc, …) chép nguyên văn từ `../dist/data.js` vào `seed/demo-data.js`.
+REST API và cơ sở dữ liệu PostgreSQL cho FAMI Ship. Giao diện Vite đọc dữ liệu theo phạm vi tài khoản và ghi nghiệp vụ qua API. Dữ liệu mẫu trong `seed/demo-data.js` chỉ dùng khi chủ động reset cơ sở dữ liệu kiểm thử.
 
 - Node.js + Express 5 + PostgreSQL 16, SQL viết tay (thư mục `migrations/`).
 - API chạy ở `http://localhost:3300/api`, xem [docs/api.md](docs/api.md).
@@ -51,7 +51,7 @@ Chỉ cần **một** trong hai cách A hoặc B.
 Copy-Item .env.example .env      # Cách B: mở .env, đổi 5433 -> 5432
 # Đổi JWT_SECRET trong .env thành chuỗi ngẫu nhiên trước khi chạy API.
 npm install
-npm run db:bootstrap             # tạo bảng, danh mục và duy nhất tài khoản admin
+npm run db:bootstrap             # tạo bảng và duy nhất tài khoản admin
 npm run dev                      # http://localhost:3300
 ```
 
@@ -129,7 +129,7 @@ sudo systemctl stop postgresql       # Cách B
 | --- | --- |
 | `npm run dev` | Chạy API, tự khởi động lại khi sửa code |
 | `npm start` | Chạy API (không theo dõi file) |
-| `npm run db:bootstrap` | Tạo schema, danh mục và đúng một quản trị viên trên DB chưa có người dùng; không xoá dữ liệu |
+| `npm run db:bootstrap` | Tạo schema và đúng một quản trị viên trên DB chưa có người dùng; không xoá dữ liệu |
 | `npm run db:reset` | Xoá sạch dữ liệu rồi nạp 11 tài khoản và nghiệp vụ mẫu; chỉ chạy trên DB test, hoặc cần `ALLOW_DEMO_RESET=yes` khi chủ động reset DB khác |
 | `npm run db:migrate` | Chỉ chạy migration mới |
 | `npm test` | Chạy bộ test trên DB `fami_ship_test` (không đụng dữ liệu chính) |
@@ -147,7 +147,7 @@ sudo systemctl stop postgresql       # Cách B
 
 ## Tài khoản
 
-`db:bootstrap` tạo một tài khoản `admin` với mật khẩu ngẫu nhiên in ra một lần; chỉ bản băm được lưu trong PostgreSQL. Quản trị viên tạo tài khoản khác ở mục **Tài khoản**, đặt mật khẩu riêng và gán phạm vi trong mục **Phạm vi dữ liệu**. Mỗi người có thể đổi mật khẩu qua nút ở thanh trên cùng. Chạy lại `db:bootstrap` trên DB đã có tài khoản sẽ từ chối, không ghi đè dữ liệu.
+`db:bootstrap` tạo một tài khoản `admin` với mật khẩu ngẫu nhiên in ra một lần; chỉ bản băm được lưu trong PostgreSQL. Cơ sở dữ liệu khởi đầu không có Shop, kho, tuyến, xe, vận đơn hoặc tài khoản nghiệp vụ. Quản trị viên tạo danh mục ở **Phạm vi dữ liệu**, tạo tài khoản ở **Tài khoản**, rồi gán mã Shop/kho/vùng cho từng người. Mỗi người có thể đổi mật khẩu qua nút ở thanh trên cùng. Chạy lại `db:bootstrap` trên DB đã có tài khoản sẽ từ chối, không ghi đè dữ liệu.
 
 Danh sách dưới đây chỉ xuất hiện khi chủ động chạy `db:reset` để nạp dữ liệu kiểm thử.
 
@@ -185,7 +185,7 @@ Mật khẩu chung: `demo123`.
 - **Đổi `JWT_SECRET`** khi chạy ở môi trường thật; giá trị mặc định `change-me` chỉ dùng để demo.
 - **PostgreSQL không tự chạy khi khởi động máy.** Mỗi lần dùng phải bật Docker (Windows: mở Docker Desktop; Linux: `sudo systemctl start docker`) rồi `docker compose up -d db`, hoặc bật service PostgreSQL ở cách B, trước khi `npm run dev`. Container không đặt `restart`, nên tắt Docker là PostgreSQL tắt theo.
 - **Lỗi 409 "Dữ liệu đang được cập nhật, vui lòng thử lại."** là xung đột khi hai người cùng sửa một dữ liệu; frontend nên cho thử lại.
-- **Dashboard và báo cáo** đọc toàn bộ dữ liệu mỗi lần gọi: ổn với dữ liệu demo, cần tối ưu nếu lên vài nghìn kiện. Các chỗ khác với giao diện demo xem [docs/deviations.md](docs/deviations.md).
+- **Màn hình nghiệp vụ** tải dữ liệu đã giới hạn theo tài khoản từ `/api/workspace`; mọi thao tác ghi gọi API và lưu trên PostgreSQL. Hiện endpoint này cùng Dashboard và Báo cáo dựng snapshot toàn DB trong bộ nhớ máy chủ, cần chuyển sang truy vấn phân trang khi dữ liệu đạt vài nghìn kiện. Xem [docs/deviations.md](docs/deviations.md).
 
 ## Tài liệu
 
@@ -196,9 +196,9 @@ Mật khẩu chung: `demo123`.
 ## Cấu trúc
 
 ```
-migrations/   schema SQL (001–007)
+migrations/   schema SQL (001–011)
 seed/         dữ liệu mẫu (demo-data.js chép từ ../dist/data.js) và danh mục trạng thái
-scripts/      migrate.js, reset.js
+scripts/      migrate.js, bootstrap-admin.js, reset.js, clear-bootstrap-catalog.js
 src/lib/      sinh mã, phạm vi dữ liệu, trạng thái, lỗi, phân trang
 src/modules/  auth, catalog, admin, shipments, pickups, warehouse, trips, deliveries, returns, incidents, finance, reports
 test/         node:test + supertest
