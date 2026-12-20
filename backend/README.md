@@ -132,7 +132,7 @@ sudo systemctl stop postgresql       # Cách B
 | `npm run db:bootstrap` | Tạo schema và đúng một quản trị viên trên DB chưa có người dùng; không xoá dữ liệu |
 | `npm run db:reset` | Xoá sạch dữ liệu rồi nạp 11 tài khoản và nghiệp vụ mẫu; chỉ chạy trên DB test, hoặc cần `ALLOW_DEMO_RESET=yes` khi chủ động reset DB khác |
 | `npm run db:migrate` | Chỉ chạy migration mới |
-| `npm test` | Chạy bộ test trên DB `fami_ship_test` (không đụng dữ liệu chính) |
+| `npm test` | Tạo lại schema và kiểm thử trên DB riêng có tên kết thúc bằng `_test`. Không trỏ vào DB cần giữ dữ liệu |
 
 ## Biến môi trường (`.env`)
 
@@ -185,7 +185,7 @@ Mật khẩu chung: `demo123`.
 - **Đổi `JWT_SECRET`** khi chạy ở môi trường thật; giá trị mặc định `change-me` chỉ dùng để demo.
 - **PostgreSQL không tự chạy khi khởi động máy.** Mỗi lần dùng phải bật Docker (Windows: mở Docker Desktop; Linux: `sudo systemctl start docker`) rồi `docker compose up -d db`, hoặc bật service PostgreSQL ở cách B, trước khi `npm run dev`. Container không đặt `restart`, nên tắt Docker là PostgreSQL tắt theo.
 - **Lỗi 409 "Dữ liệu đang được cập nhật, vui lòng thử lại."** là xung đột khi hai người cùng sửa một dữ liệu; frontend nên cho thử lại.
-- **Màn hình nghiệp vụ** tải dữ liệu đã giới hạn theo tài khoản từ `/api/workspace`; mọi thao tác ghi gọi API và lưu trên PostgreSQL. Hiện endpoint này cùng Dashboard và Báo cáo dựng snapshot toàn DB trong bộ nhớ máy chủ, cần chuyển sang truy vấn phân trang khi dữ liệu đạt vài nghìn kiện. Xem [docs/deviations.md](docs/deviations.md).
+- **Nâng cấp từ 011** bằng `npm run db:migrate`. Xem [cước, SLA, KPI, phân trang và chuyển khoản mô phỏng](docs/operations.md).
 
 ## Tài liệu
 
@@ -196,7 +196,7 @@ Mật khẩu chung: `demo123`.
 ## Cấu trúc
 
 ```
-migrations/   schema SQL (001–011)
+migrations/   schema SQL (001–012)
 seed/         dữ liệu mẫu (demo-data.js chép từ ../dist/data.js) và danh mục trạng thái
 scripts/      migrate.js, bootstrap-admin.js, reset.js, clear-bootstrap-catalog.js
 src/lib/      sinh mã, phạm vi dữ liệu, trạng thái, lỗi, phân trang

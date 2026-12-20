@@ -80,7 +80,8 @@ export function inScope(state, user, parcel) {
   if (user.role === 'PICKUP') return state.pickupTasks.some(t => t.parcelcodes.includes(parcel.parcelcode) && t.assignedusercode === user.usercode);
   if (user.role === 'SHIPPER') return state.deliveryTasks.some(t => t.parcelcode === parcel.parcelcode && t.shipperusercode === user.usercode);
   if (user.role === 'WAREHOUSE') return user.facilities.includes(parcel.currentfacilitycode);
-  if (user.role === 'DISPATCH') return user.facilities.includes(parcel.currentfacilitycode) || user.facilities.includes(parcel.finalfacilitycode);
+  if (user.role === 'DISPATCH') return user.facilities.includes(parcel.currentfacilitycode) || user.facilities.includes(parcel.finalfacilitycode)
+    || (!parcel.currentfacilitycode && user.areas?.includes(shipment?.pickupprovincecode));
   return ['ACCOUNTANT', 'MANAGER', 'ADMIN'].includes(user.role);
 }
 export function visibleShipments(state, user) {

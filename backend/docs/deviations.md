@@ -12,6 +12,6 @@ Giao diện Vite đọc dữ liệu đã giới hạn theo tài khoản qua `GET
 
 ## Giới hạn cần cấu hình khi triển khai rộng
 
-- `GET /api/workspace`, Dashboard và Báo cáo dựng snapshot toàn DB trên máy chủ rồi lọc theo phạm vi. Cần phân trang và chuyển lọc xuống SQL khi dữ liệu tăng lên vài nghìn kiện.
-- Công thức cước, phí dịch vụ, SLA và KPI chưa được chốt. Hệ thống lưu các khoản phí được nhập và ghi nhận quyết toán, chưa tính cước tự động hay thực hiện chuyển tiền qua ngân hàng.
+- Dashboard và Báo cáo tổng hợp bằng SQL. Màn hình nghiệp vụ tải theo từng trang vận đơn, rồi ghép dữ liệu trong trình duyệt để lọc và xuất CSV. Với phạm vi lớn vẫn cần chuyển dần từng danh sách sang phân trang trực tiếp.
+- Cước và SLA hiện dùng thông số mẫu. Chuyển khoản chỉ mô phỏng. Xem [quy tắc vận hành](operations.md).
 - Môi trường production cần HTTPS, nơi lưu secret, backup PostgreSQL, giám sát và triển khai API/Vite sau reverse proxy. Các lệnh Docker trong README dành cho máy phát triển.

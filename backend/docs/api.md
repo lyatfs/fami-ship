@@ -2,6 +2,8 @@
 
 Tiền tố `/api`. Thân yêu cầu và phản hồi là JSON; tên trường giữ đúng tên trong app (`shipmentcode`, `parcelstatus`…). Tiền là số nguyên đồng, thời điểm là chuỗi ISO.
 
+Xem [hướng dẫn cước, KPI, phân trang và thanh toán mô phỏng](operations.md).
+
 ## Quy ước
 
 - **Xác thực:** `Authorization: Bearer <token>` lấy từ `POST /api/auth/login`. Mọi endpoint cần đăng nhập trừ `login`, `logout`, `health` và tra cứu công khai.
@@ -46,9 +48,9 @@ Tiền tố `/api`. Thân yêu cầu và phản hồi là JSON; tên trường g
 | GET | `/cod`, `/cod/:code` | cod | Có `outstanding`; chi tiết có `allocations` |
 | GET | `/cash-handovers`, `/cash-handovers/:code` | cash | Có `details` |
 | GET | `/settlements`, `/settlements/:code` | settlements | Có `details` và các tổng |
-| GET | `/dashboard?from&to&shop&facility&status` | overview | Kết quả `dashboardData()` của frontend |
-| GET | `/reports/summary` | reports | Chỉ tiêu trang Báo cáo; số tài chính `null` nếu không được xem COD |
-| GET | `/workspace` | đã đăng nhập | Snapshot đúng cấu trúc UI, giới hạn theo phạm vi tài khoản |
+| GET | `/dashboard?from&to&shop&facility&status` | overview | Chỉ tiêu tổng hợp bằng SQL trong `metrics`, biểu đồ, công việc và hoạt động gần đây |
+| GET | `/reports/summary?from&to` | reports | Chỉ tiêu trang Báo cáo; số tài chính `null` nếu không được xem COD |
+| GET | `/workspace?after&limit` | đã đăng nhập | Theo phạm vi tài khoản, đọc tiếp bằng `data.next` |
 | POST | `/public/tracking` | không cần đăng nhập | `{ code, receiverphone }`; chỉ sự kiện công khai, không có thông tin cá nhân |
 | GET | `/users` | ADMIN; DISPATCH với `?role=PICKUP\|SHIPPER` | |
 | GET | `/roles` | ADMIN | `baseline` và `pages` đang bật theo vai trò |
@@ -59,6 +61,7 @@ Thân yêu cầu dùng đúng tên trường payload của app. Mã trên đư�
 
 | `perform()` action | Method & path | Vai trò | Thân yêu cầu |
 | --- | --- | --- | --- |
+| estimateShipment | POST `/shipments/quote` | SHOP | Mã hai tỉnh, trọng lượng (kg), ba chiều (cm). Chỉ báo giá |
 | createShipment | POST `/shipments` | SHOP | sendername/phone/address/provincecode/districtcode, receivername/phone/address/provincecode/districtcode, pickupaddress, deliveryaddress, parceldescription, weight, length, width, height, codamount, declaredvalue, externalordercode?, shippingfeepayer? |
 | editShipment | PATCH `/shipments/:code` | SHOP | receivername, receiverphone, receiveraddress, receiverprovincecode, receiverdistrictcode, deliveryaddress |
 | cancelShipment | POST `/shipments/:code/cancel` | SHOP | — |
@@ -99,10 +102,11 @@ Thân yêu cầu dùng đúng tên trường payload của app. Mã trên đư�
 | createCash | POST `/cash-handovers` (idem) | SHIPPER | codtransactioncode, amountsubmitted |
 | confirmCash | POST `/cash-handovers/:code/confirm` (idem) | ACCOUNTANT | — |
 | createSettlement | POST `/settlements` (idem) | ACCOUNTANT | shopcode, shipmentcodes (mảng hoặc chuỗi "a,b"), settlementperiod? |
-| submitSettlement | POST `/settlements/:code/submit` | ACCOUNTANT | — |
+| submitSettlement | POST `/settlements/:code/submit` (idem) | ACCOUNTANT | — |
 | approveSettlement | POST `/settlements/:code/approve` (idem) | MANAGER | — |
-| markSettlementPaid | POST `/settlements/:code/paid` | ACCOUNTANT | — |
-| disputeSettlement | POST `/settlements/:code/dispute` | SHOP, ACCOUNTANT | reason |
+| markSettlementPaid | POST `/settlements/:code/paid` (idem) | ACCOUNTANT | Tạo lệnh chi mô phỏng |
+| checkPayout | POST `/settlements/:code/payout-check` (idem) | ACCOUNTANT | Xác minh lệnh đang chờ |
+| disputeSettlement | POST `/settlements/:code/dispute` (idem) | SHOP, ACCOUNTANT | reason |
 | createUser | POST `/users` | ADMIN | username, fullname, role, password (12–72 byte), phonenumber? |
 | resetPassword | PUT `/users/:usercode/password` | ADMIN | password (12–72 byte); thu hồi mọi phiên của tài khoản |
 | toggleUser | POST `/users/:usercode/toggle` | ADMIN | — |
@@ -110,4 +114,4 @@ Thân yêu cầu dùng đúng tên trường payload của app. Mã trên đư�
 | setScope | PUT `/users/:usercode/scope` | ADMIN | field (`shops`/`facilities`/`areas`), values (mảng hoặc chuỗi "a,b") |
 | setPermission | PUT `/roles/:role/permissions` | ADMIN | page, allowed |
 
-Mỗi thao tác ghi chạy trong một giao dịch, ghi `tracking_events` khi đổi trạng thái kiện và một dòng `audit_logs`.
+Mỗi thao tác ghi chạy trong một giao dịch, ghi `tracking_events` khi đổi trạng thái kiện và một dòng `audit_logs`. Báo giá chỉ đọc dữ liệu đầu vào và cấu hình.

@@ -49,12 +49,15 @@ test('a COD shipment goes from creation to a paid settlement through the API onl
   assert.equal(ok(await acc.post(`/api/cash-handovers/${cash.cashhandovercode}/confirm`)).handoverstatus, 'CONFIRMED');
 
   const settlement = ok(await acc.post('/api/settlements').send({ shopcode: 'SHOP001', shipmentcodes: [sc] }), 201);
-  assert.equal(settlement.amountpayable, 200000);
+  assert.equal(shipment.estimatedshippingfee, 30000);
+  assert.equal(settlement.amountpayable, 170000);
   ok(await acc.post(`/api/settlements/${settlement.settlementcode}/submit`));
   assert.equal(ok(await mgr.post(`/api/settlements/${settlement.settlementcode}/approve`)).settlementstatus, 'APPROVED');
   const paid = ok(await acc.post(`/api/settlements/${settlement.settlementcode}/paid`));
   assert.equal(paid.settlementstatus, 'PAID');
-  assert.equal(paid.amountpaid, 200000);
+  assert.equal(paid.amountpaid, 170000);
+  assert.equal(paid.payout.provider, 'sandbox');
+  assert.equal(paid.payout.status, 'SUCCEEDED');
 
   const tracking = ok(await api().post('/api/public/tracking').send({ code: sc, receiverphone: NEW_SHIPMENT.receiverphone }));
   assert.equal(tracking.shipmentstatus, 'DELIVERED');

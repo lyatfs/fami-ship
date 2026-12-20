@@ -4,7 +4,8 @@ import { nextCode } from '../../lib/codes.js';
 import { paged, text } from '../../lib/list.js';
 import { settlementTotals, includedAmount } from '../../lib/settlement.js';
 
-const SELECT = `SELECT st.*, coalesce((SELECT json_agg(d ORDER BY d.shipmentcode) FROM settlement_details d
+const SELECT = `SELECT st.*, (SELECT row_to_json(a) FROM payout_attempts a WHERE a.settlementcode=st.settlementcode
+  ORDER BY requestedat DESC LIMIT 1) AS payout, coalesce((SELECT json_agg(d ORDER BY d.shipmentcode) FROM settlement_details d
   WHERE d.settlementcode = st.settlementcode), '[]') AS details FROM settlements st`;
 
 function where(user, params) {
@@ -99,19 +100,13 @@ export async function approveSettlement({ client, user, params }) {
   return { data: await reload(client, row.settlementcode), entity: row.settlementcode, message: 'Đã duyệt đối soát.' };
 }
 
-export async function markSettlementPaid({ client, user, params }) {
-  requireRole(user, ['ACCOUNTANT']);
-  const row = await lockSettlement(client, params.code);
-  if (row.settlementstatus !== 'APPROVED') throw conflict('Đợt chưa được duyệt.');
-  await client.query(`UPDATE settlements SET amountpaid = amountpayable, settlementstatus = 'PAID' WHERE settlementcode = $1`, [row.settlementcode]);
-  return { data: await reload(client, row.settlementcode), entity: row.settlementcode, message: 'Đã ghi nhận thanh toán.' };
-}
-
 export async function disputeSettlement({ client, user, params, body: p }) {
   requireRole(user, ['SHOP', 'ACCOUNTANT']);
   const row = await lockSettlement(client, params.code);
   if (user.role === 'SHOP' && !user.shops.includes(row.shopcode)) throw notFound('Đợt đối soát không tồn tại hoặc ngoài phạm vi.');
   if (!['DRAFT', 'PENDING_APPROVAL', 'APPROVED'].includes(row.settlementstatus)) throw conflict('Không thể đánh dấu tranh chấp.');
+  if ((await client.query("SELECT 1 FROM payout_attempts WHERE settlementcode=$1 AND status='PENDING'", [params.code])).rowCount)
+    throw conflict('Cần xác minh lệnh chi đang chờ trước khi tranh chấp.');
   const reason = text(p.reason);
   if (!reason) throw invalid('Cần nhập lý do tranh chấp.');
   await client.query(`UPDATE settlements SET settlementstatus = 'DISPUTED', disputereason = $2 WHERE settlementcode = $1`, [row.settlementcode, reason]);

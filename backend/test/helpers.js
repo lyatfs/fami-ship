@@ -1,5 +1,12 @@
 import 'dotenv/config';
-if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+if (!process.env.TEST_DATABASE_URL || !/^\/[a-zA-Z0-9_]+_test$/.test(new URL(process.env.TEST_DATABASE_URL).pathname))
+  throw new Error('Cần TEST_DATABASE_URL riêng với tên database kết thúc bằng _test.');
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+process.env.PAYOUT_PROVIDER = 'sandbox';
+process.env.PAYOUT_SANDBOX_RESULT = 'SUCCEEDED';
+delete process.env.PAYOUT_SANDBOX_LOOKUP_RESULT;
+for (const key of ['FEE_LOCAL_VND','EXTRA_LOCAL_VND','FEE_INTER_VND','EXTRA_INTER_VND','VOLUME_DIVISOR','SLA_LOCAL_HOURS','SLA_INTER_HOURS'])
+  delete process.env[key];
 const { default: supertest } = await import('supertest');
 const { createApp } = await import('../src/app.js');
 
@@ -24,6 +31,10 @@ export async function as(username) {
 }
 
 export async function resetDb({ seed = true } = {}) {
+  const { pool } = await import('../src/db.js');
+  const target = new URL(process.env.TEST_DATABASE_URL).pathname.slice(1);
+  const actual = (await pool.query('SELECT current_database() AS name')).rows[0].name;
+  if (actual !== target || !actual.endsWith('_test')) throw new Error('Kết nối không trỏ tới đúng database kiểm thử.');
   const { reset } = await import('../scripts/reset.js');
   await reset({ seed });
 }

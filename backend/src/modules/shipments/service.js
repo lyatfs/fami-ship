@@ -1,3 +1,4 @@
+import { priceShipment, quote } from '../../lib/pricing.js';
 import { requireRole, canView } from '../../lib/access.js';
 import { conflict, invalid, notFound } from '../../lib/errors.js';
 import { nextCode, vnStamp } from '../../lib/codes.js';
@@ -56,6 +57,13 @@ async function lockOwnShipment(client, user, code) {
   return rows[0];
 }
 
+export function estimateShipment(user, p) {
+  requireRole(user, ['SHOP']);
+  return quote(p.senderprovincecode, p.receiverprovincecode, [{
+    weight: p.weight, length: p.length, width: p.width, height: p.height,
+  }]);
+}
+
 export async function createShipment({ client, user, body: p }) {
   requireRole(user, ['SHOP']);
   const shopcode = user.shops[0];
@@ -71,6 +79,7 @@ export async function createShipment({ client, user, body: p }) {
   if (externalordercode && (await client.query('SELECT 1 FROM shipments WHERE shopcode = $1 AND externalordercode = $2', [shopcode, externalordercode])).rowCount)
     throw conflict('Mã đơn ngoài đã tồn tại trong Shop này.');
 
+  estimateShipment(user, p);
   const stamp = vnStamp();
   const shipmentcode = await nextCode(client, 'shipments', 'shipmentcode', `VD${stamp}`);
   const parcelcode = await nextCode(client, 'parcels', 'parcelcode', `K${stamp}`);
@@ -85,6 +94,7 @@ export async function createShipment({ client, user, body: p }) {
     text(p.receiverdistrictcode), text(p.pickupaddress), text(p.deliveryaddress), p.shippingfeepayer === 'RECEIVER' ? 'RECEIVER' : 'SHOP', codamount, declaredvalue]);
   await client.query(`INSERT INTO parcels (parcelcode, shipmentcode, parceldescription, weight, length, width, height, parcelcondition, parcelstatus)
     VALUES ($1,$2,$3,$4,$5,$6,$7,'NORMAL','CREATED')`, [parcelcode, shipmentcode, text(p.parceldescription), Number(p.weight), Number(p.length), Number(p.width), Number(p.height)]);
+  await priceShipment(client, shipmentcode, { initial: true });
   await track(client, { shipmentcode, parcelcode, newstatus: 'CREATED', usercode: user.usercode, note: 'Đã tạo vận đơn' });
   return { status: 201, data: await getShipment(client, user, shipmentcode), entity: shipmentcode, message: `Đã tạo vận đơn ${shipmentcode}.` };
 }
@@ -101,6 +111,7 @@ export async function editShipment({ client, user, params, body: p }) {
     receiverprovincecode=$6, receiverdistrictcode=$7, deliveryprovincecode=$6, deliverydistrictcode=$7 WHERE shipmentcode=$1`,
   [shipment.shipmentcode, text(p.receivername), text(p.receiverphone), text(p.receiveraddress), text(p.deliveryaddress),
     text(p.receiverprovincecode), text(p.receiverdistrictcode)]);
+  await priceShipment(client, shipment.shipmentcode, { edit: true });
   return { data: await getShipment(client, user, shipment.shipmentcode), entity: shipment.shipmentcode, message: 'Đã lưu thay đổi.' };
 }
 

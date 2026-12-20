@@ -1,3 +1,4 @@
+import { priceShipment } from '../../lib/pricing.js';
 import { requireRole } from '../../lib/access.js';
 import { conflict, invalid, notFound } from '../../lib/errors.js';
 import { nextCode } from '../../lib/codes.js';
@@ -107,6 +108,7 @@ export async function receiptConfirm({ client, user, body: p }) {
       actualheight=coalesce($7,actualheight), measuredbyusercode=CASE WHEN $4::numeric IS NOT NULL THEN $8 ELSE measuredbyusercode END,
       measuredat=CASE WHEN $4::numeric IS NOT NULL THEN now() ELSE measuredat END WHERE parcelcode=$1`,
     [parcel.parcelcode, p.facilitycode, receipt.parcelcondition, ...values, user.usercode]);
+    if (values.some(v => v !== null)) await priceShipment(client, parcel.shipmentcode);
     if (trip) await client.query(`UPDATE trip_parcels SET parceltripstatus='UNLOADED', unloadingtime=now() WHERE tripcode=$1 AND parcelcode=$2`,
       [trip.tripcode, parcel.parcelcode]);
     if (pickup) {
@@ -255,6 +257,7 @@ export async function recordMeasurements({ client, user, params, body: p }) {
   const values = ['actualweight', 'actuallength', 'actualwidth', 'actualheight'].map((key) => positive(p[key], key));
   const { rows } = await client.query(`UPDATE parcels SET actualweight=$2, actuallength=$3, actualwidth=$4, actualheight=$5,
     measuredbyusercode=$6, measuredat=now() WHERE parcelcode=$1 RETURNING *`, [parcel.parcelcode, ...values, user.usercode]);
+  await priceShipment(client, parcel.shipmentcode);
   await track(client, { shipmentcode: parcel.shipmentcode, parcelcode: parcel.parcelcode, newstatus: parcel.parcelstatus,
     usercode: user.usercode, facilitycode: parcel.currentfacilitycode, ispublic: false, note: 'Kho ghi nhận số đo thực tế' });
   return { data: rows[0], entity: parcel.parcelcode, message: 'Đã lưu số đo thực tế.' };

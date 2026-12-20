@@ -31,7 +31,8 @@ export async function recomputeShipmentStatus(client, shipmentcode, user) {
   const next = deriveShipmentStatus(statuses);
   const previous = rows[0]?.shipmentstatus;
   if (previous !== next) {
-    await client.query('UPDATE shipments SET shipmentstatus = $2 WHERE shipmentcode = $1', [shipmentcode, next]);
+    await client.query(`UPDATE shipments SET shipmentstatus = $2::varchar,
+      deliveredat=CASE WHEN $2::varchar='DELIVERED' THEN now() ELSE NULL END WHERE shipmentcode = $1`, [shipmentcode, next]);
     await track(client, { shipmentcode, eventscope: 'SHIPMENT', previousstatus: previous, newstatus: next,
       usercode: user?.usercode, note: 'Hệ thống tổng hợp trạng thái vận đơn' });
   }

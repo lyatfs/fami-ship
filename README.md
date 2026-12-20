@@ -37,7 +37,7 @@ Các sửa sau kiểm tra độc lập ngày 14/12/2026: lấy hàng có kết q
 
 Giao diện có các phân hệ hợp nhất từ 34 màn hình đặc tả: tổng quan, vận đơn, lấy hàng, tiếp nhận kho, tồn kho, chuyến, giao hàng, hoàn hàng, sự cố, COD, nộp tiền, đối soát, báo cáo, tài khoản, phân quyền và phạm vi dữ liệu. Có lọc, tìm kiếm, phân trang, chi tiết, lịch sử trạng thái và thao tác chuyển trạng thái theo vai trò.
 
-Đăng nhập, danh mục và các màn nghiệp vụ gọi backend API và lưu trong PostgreSQL. Luồng vận chuyển hoàn đi qua chuyến vận tải, kiểm nhận từng chặng và bàn giao thực tế. Hướng dẫn module kho, phân loại và vận tải: [docs/warehouse-module.md](docs/warehouse-module.md). Công thức phí, danh mục dịch vụ, SLA và KPI cần được nhóm nghiệp vụ chốt trước khi dùng để tính toán tự động.
+Đăng nhập, danh mục và các màn nghiệp vụ gọi backend API và lưu trong PostgreSQL. Luồng vận chuyển hoàn đi qua chuyến vận tải, kiểm nhận từng chặng và bàn giao thực tế. Hướng dẫn module kho, phân loại và vận tải: [docs/warehouse-module.md](docs/warehouse-module.md). Dịch vụ tiêu chuẩn dùng [bảng cước và SLA mẫu có thể cấu hình](backend/docs/operations.md). Khi cập nhật từ bản cũ, chạy `npm run db:migrate` trong `backend/` trước khi khởi động API.
 
 
 ## Giao diện FAMI Ship
@@ -57,11 +57,11 @@ Giao diện sử dụng nhận diện riêng của FAMI Ship. Các quy tắc và
 Nhấn **Trung tâm vận hành** hoặc **Dashboard** trên menu để mở `#overview`. Dashboard thay thế tổng quan đơn giản trước đây, giữ đường dẫn cũ và dữ liệu đã lưu.
 
 - Lọc đồng thời ngày tạo vận đơn, Shop, kho hiện tại và trạng thái tổng hợp. Ngày báo cáo dùng giờ Việt Nam. Bộ lọc được giới hạn theo phạm vi tài khoản; Đặt lại xóa toàn bộ điều kiện.
-- Số vận đơn, số đơn giao đủ tất cả kiện, tồn kho và kiện giao thất bại được đếm từ trạng thái hiện tại. Không sử dụng tỷ lệ thành công hoặc KPI chưa được nhóm nghiệp vụ xác nhận.
+- Số vận đơn, số đơn giao đủ tất cả kiện, tồn kho và kiện giao thất bại được đếm từ trạng thái hiện tại. Tỷ lệ thành công, tỷ lệ đúng hạn và số đơn quá hạn được tổng hợp trong PostgreSQL.
 - Biểu đồ số đơn theo ngày (theo tháng nếu kỳ dài hơn 31 ngày), kèm bảng số liệu. Bấm cột, thanh trạng thái hoặc kho để lọc dashboard.
 - Hàng chờ gồm các hồ sơ sự cố, hoàn, lấy/giao, sai lệch nhận kho, nộp COD và đối soát mà tài khoản được phép mở. Có mở chi tiết và mở rộng toàn bộ danh sách.
 - COD chỉ hiển thị với vai trò có quyền: đã thu, đã xác nhận nộp, đang chờ xác nhận và phần chưa được xác nhận nộp. Phiếu nộp nhiều vận đơn được phân bổ theo giao dịch, không cộng cả phiếu vào từng Shop. Số đang chờ là một phần của số chưa xác nhận, không cộng hai chỉ số này.
-- Có thao tác nhanh theo vai trò, cập nhật hành trình gần nhất, và Làm mới để đọc lại dữ liệu trình duyệt. Các chỉ số đều tính trên tập vận đơn đang lọc, không phải dòng tiền phát sinh riêng trong khoảng ngày.
+- Có thao tác nhanh theo vai trò, cập nhật hành trình gần nhất, và Làm mới để truy vấn lại dữ liệu máy chủ. Các chỉ số đều tính trên tập vận đơn đang lọc, không phải dòng tiền phát sinh riêng trong khoảng ngày.
 
 Kiểm thử dashboard: số liệu seed, đơn nhiều kiện, giờ Việt Nam, bộ lọc thời gian/Shop/kho/trạng thái, kỳ rỗng, kỳ theo tháng, phân bổ COD và phạm vi của toàn bộ vai trò. Đã xem màn hình quản lý trên Chrome và xác nhận liên kết hàng chờ mở hồ sơ. Chưa kiểm tra trực tiếp dashboard mới trên màn hình mobile.
 
@@ -81,5 +81,5 @@ Kiểm thử dashboard: số liệu seed, đơn nhiều kiện, giờ Việt Nam
 
 - Điều phối phân công giao; Shipper nhập kết quả và xem lịch sử từng lần giao. Logic lưu trạng thái bắt đầu/thu hồi nhiệm vụ và giới hạn ba lần giao mỗi kiện. Kho nhận lại kiện giao thất bại và lưu người, thời điểm xác nhận.
 - Quản lý có thể hủy hoàn đã duyệt trước khi kiện rời kho đích. Kho nhận hoàn xem được yêu cầu đang chuyển đến kho mình. Chỉ bàn giao đã xác nhận mới hoàn tất yêu cầu.
-- Demo ghi sự kiện giao đủ và xử lý COD trong trình duyệt. UI cũ tạo phiếu nộp cho một giao dịch COD; logic vẫn hỗ trợ nhiều giao dịch trong cùng phiếu. Báo cáo cộng số phân bổ đã được Kế toán xác nhận trong phạm vi.
+- API ghi nhận COD và nộp tiền theo giao dịch. Chuyển khoản đối soát chạy trong môi trường mô phỏng, có mã tham chiếu và bước xác minh lệnh đang chờ.
 - Kiểm thử bản đang dùng bằng `npm test`; kiểm thử bản Sang từ `FAMI-Ship-product/` theo hướng dẫn trong thư mục đó.

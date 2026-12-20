@@ -3,7 +3,7 @@ import { query } from '../../db.js';
 import { action } from '../../lib/action.js';
 import { forbidden } from '../../lib/errors.js';
 import { PAGE_ACCESS, ROLES, pagePermission } from '../../lib/access.js';
-import { loadUserProfile } from '../../lib/users.js';
+import { listUserProfiles } from '../../lib/users.js';
 import { createUser, resetPassword, toggleUser, changeRole, setScope, setPermission } from './service.js';
 
 export const adminRoutes = securedRouter();
@@ -13,10 +13,7 @@ adminRoutes.get('/users', async (req, res) => {
   const role = typeof req.query.role === 'string' ? req.query.role : null;
   const dispatchPick = req.user.role === 'DISPATCH' && ['PICKUP', 'SHIPPER'].includes(role);
   if (req.user.role !== 'ADMIN' && !dispatchPick) throw forbidden();
-  const { rows } = await query(`SELECT u.usercode FROM users u ${role ? 'JOIN user_roles r ON r.usercode = u.usercode AND r.rolecode = $1' : ''}
-    ORDER BY u.usercode`, role ? [role] : []);
-  const users = [];
-  for (const r of rows) users.push(await loadUserProfile({ query }, r.usercode));
+  const users = await listUserProfiles({ query }, role);
   const data = dispatchPick
     ? users.map(({ usercode, fullname, role: rl, facilities, areas, accountstatus }) => ({ usercode, fullname, role: rl, facilities, areas, accountstatus }))
     : users;
