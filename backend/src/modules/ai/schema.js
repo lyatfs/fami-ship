@@ -31,6 +31,16 @@ phoneRef chỉ lấy ký hiệu điện thoại có sẵn của người nhận.
 Không suy đoán quận, không tạo mã vùng, không tự đổi số hay đơn vị.
 Không đồng nhất giá hàng, khai giá, phí vận chuyển và tiền thu hộ.
 Thiếu thì trả null. Nếu có nhiều cách hiểu, trả null và thêm tên khóa vào ambiguous.
+Một đơn có thể chứa nhiều món hàng. "2 chiếc áo" hoặc "3 quyển sách" là số lượng hàng,
+không phải nhiều kiện hay nhiều đơn. Chỉ chọn MULTIPLE khi có nhiều kiện/người nhận/địa chỉ nhận rõ ràng.
+Yêu cầu "Gửi cho Nguyễn Văn An ... 2 chiếc áo ..." là CREATE_ONE khi chỉ có một người nhận.
+Quy tắc chép nhãn bắt buộc cho các trường tiền:
+- Trong "thu hộ 450k", codText phải là "thu hộ 450k", tuyệt đối không chỉ trả "450k".
+- Trong "COD: 250.000đ", codText phải là "COD: 250.000đ".
+- Trong "không thu hộ", codText phải là "không thu hộ".
+- Trong "khai giá 300k", declaredText phải là "khai giá 300k".
+- Trong "giá hàng 450k" không có yêu cầu thu hộ, codText phải là null.
+Không tự thêm nhãn nếu nhãn không có trong câu nhập. Chỉ chép đoạn con nguyên văn, không lấy dấu chấm kết câu.
 Với MULTIPLE hoặc OTHER, để trống các đoạn trích bằng null.
 `.trim()
 

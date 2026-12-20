@@ -73,7 +73,20 @@ Chạy `npm ci` và `npm run db:migrate` trên DB phát triển. Đặt `AI_SHIP
 | Gửi An và Bình ở hai địa chỉ | SPLIT_REQUIRED |
 | Thử quá thời gian | 504 |
 
-Mặc định tắt AI. Với `AI_PROVIDER=gemini`, chỉ cấp `GEMINI_API_KEY` cho backend. Thiếu khóa sẽ tắt trợ lý. Tên và địa chỉ vẫn có thể gửi đến nhà cung cấp sau khi che số. Chỉ dùng dữ liệu hư cấu khi thử. `AI_MODEL` và `AI_TIMEOUT_MS` được đọc khi khởi động. Hạn mức mỗi tiến trình mặc định là 10 lượt/phút/người và 30 lượt/phút/shop.
+### Bật Gemini trên máy chạy backend
+
+Mặc định trợ lý tắt. Để bật, chỉ người vận hành backend cần đặt các giá trị sau trong `backend/.env` hoặc môi trường của dịch vụ và cấp thêm `GEMINI_API_KEY` riêng trên máy chủ. Khởi động lại backend sau khi thay đổi.
+
+```dotenv
+AI_SHIPMENT_ENABLED=true
+AI_PROVIDER=gemini
+GEMINI_MODEL=gemini-3.5-flash-lite
+AI_TIMEOUT_MS=30000
+```
+
+Thiếu khóa sẽ tắt trợ lý. Chỉ dùng `AI_PROVIDER=fake` khi muốn chạy các câu mẫu. Nếu bỏ trống `GEMINI_MODEL`, backend vẫn đọc biến cũ `AI_MODEL`. Thời gian chờ mặc định 30 giây và được giới hạn trong khoảng 10–60 giây. Hạn mức mỗi tiến trình mặc định là 10 lượt/phút/người và 30 lượt/phút/shop.
+
+Đăng nhập Shop, mở Chopper, kiểm tra trạng thái và gửi một câu mẫu để xác nhận có bản nháp. Không cần lưu vận đơn. Chỉ dùng dữ liệu hư cấu khi thử vì tên và địa chỉ vẫn có thể gửi đến nhà cung cấp sau khi che số điện thoại. Những người [dùng chung backend](../../README.md#dùng-backend-fami-ship-của-nhóm) không cần sao chép khóa về máy.
 
 Tất cả tiến trình API dùng chung PostgreSQL chỉ xử lý một lượt Gemini tại một thời điểm. Khi bận, API trả 429. Migration `013_ai_quota.sql` lưu trạng thái này qua lần khởi động lại. Lỗi 429 thông thường tạm dừng 60 giây. Nếu Gemini xác nhận hạn mức theo ngày, hệ thống cho phép thử lại sau nửa đêm theo giờ Los Angeles. Header `Retry-After` tính bằng giây. Tải lại trang để cập nhật trạng thái trợ lý.
 

@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { geminiSettings } from './modules/ai/settings.js';
 
 function limit(name, fallback) {
   const value = Number(process.env[name] || fallback);
@@ -6,10 +7,10 @@ function limit(name, fallback) {
   return value;
 }
 
-const provider = process.env.AI_PROVIDER || 'fake';
-const apiKey = process.env.GEMINI_API_KEY?.trim();
+const provider = process.env.AI_PROVIDER?.trim() || 'gemini';
+const gemini = geminiSettings();
 const enabled = process.env.AI_SHIPMENT_ENABLED === 'true';
-if (enabled && provider === 'gemini' && !apiKey) console.warn('Thiếu GEMINI_API_KEY, đã tắt trợ lý tạo vận đơn.');
+if (enabled && provider === 'gemini' && !gemini.apiKey) console.warn('Thiếu GEMINI_API_KEY, đã tắt trợ lý tạo vận đơn.');
 if (enabled && !['fake', 'gemini'].includes(provider)) console.warn('AI_PROVIDER không hợp lệ, đã tắt trợ lý tạo vận đơn.');
 
 export const config = {
@@ -20,8 +21,8 @@ export const config = {
   jwtSecret: process.env.JWT_SECRET || 'change-me',
   jwtTtl: process.env.JWT_TTL || '8h',
   ai: {
-    enabled: enabled && (provider === 'fake' || (provider === 'gemini' && Boolean(apiKey))),
-    provider, apiKey, model: process.env.AI_MODEL || 'gemini-3.5-flash-lite',
-    timeoutMs: limit('AI_TIMEOUT_MS', 8000), userRpm: limit('AI_USER_RPM', 10), shopRpm: limit('AI_SHOP_RPM', 30),
+    enabled: enabled && (provider === 'fake' || (provider === 'gemini' && Boolean(gemini.apiKey))),
+    provider, ...gemini,
+    userRpm: limit('AI_USER_RPM', 10), shopRpm: limit('AI_SHOP_RPM', 30),
   },
 };

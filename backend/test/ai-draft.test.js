@@ -248,6 +248,8 @@ test('Gemini adapter receives an opaque phone reference and only the Shop receiv
   } } });
   const { body: { data } } = await post(app).expect(200);
   assert.doesNotMatch(JSON.stringify(sent), /0987654321/);
+  assert.match(sent.config.systemInstruction, /2 chiếc áo/);
+  assert.match(sent.config.systemInstruction, /codText phải là "thu hộ 450k"/);
   assert.match(sent.contents, /\[TEL_[a-f0-9-]+\]/);
   assert.equal(data.fields.receiverphone, '0987654321');
   assert.equal(data.fields.receiverprovincecode, 'HN');
