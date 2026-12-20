@@ -1,0 +1,186 @@
+[
+  {
+    "id": "clean",
+    "text": "Gửi cho An, 0987654321, 175 Ngõ Quỳnh Hà Nội, 2 áo, nặng 500g, thu hộ 450k.",
+    "expected": {
+      "receivername": "An",
+      "receiverphone": "0987654321",
+      "codamount": 450000,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "long",
+    "text": "Gửi cho An 2 áo tới 175 Ngõ Quỳnh Hà Nội, 0987654321, nặng 500g, thu hộ giúp mình 1 triệu 2",
+    "expected": {
+      "receiverphone": "0987654321",
+      "codamount": 1200000,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "unaccented",
+    "text": "gui cho An 2 ao, sdt 0987654321, dc 175 Ngo Quynh Ha Noi, nang 500g, thu ho 1tr2",
+    "expected": {
+      "receiverphone": "0987654321",
+      "codamount": 1200000,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "reordered",
+    "text": "1tr2 cod, 500g, 2 áo, 0987654321, 175 Ngõ Quỳnh Hà Nội, gửi An",
+    "expected": {
+      "receiverphone": "0987654321",
+      "codamount": 1200000,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "abbreviation",
+    "text": "gui c Lan, sdt 0987654321, dc 12 Le Loi Ha Noi, 1 ao 500g, cod 250k",
+    "expected": {
+      "receiverphone": "0987654321",
+      "codamount": 250000,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "typo-cod",
+    "text": "Gửi An 0987654321, 12 Lê Lợi Hà Nội, 1 áo 500g, thu họ 250k",
+    "expected": {
+      "receiverphone": "0987654321",
+      "codamount": 250000,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "typo-weight",
+    "text": "Gửi An 0987654321, 12 Lê Lợi Hà Nội, 1 áo, nặg 500g, thu hộ 250k",
+    "expected": {
+      "receiverphone": "0987654321",
+      "codamount": 250000,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "typo-request",
+    "text": "Gưỉ cho An 0987654321, 12 Lê Lợi Hà Nội, 1 áo 500g, COD 250k",
+    "expected": {
+      "receiverphone": "0987654321",
+      "codamount": 250000,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "no-cod",
+    "text": "Gửi An 0987654321, 12 Lê Lợi Hà Nội, 1 áo 500g, ko thu hộ",
+    "expected": {
+      "receiverphone": "0987654321",
+      "codamount": 0,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "paid",
+    "text": "Gửi An 0987654321, 12 Lê Lợi Hà Nội, 1 áo 500g, khách ck đủ rồi, ko thu hộ",
+    "expected": {
+      "receiverphone": "0987654321",
+      "codamount": 0,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "prices",
+    "text": "Gửi An 0987654321, 12 Lê Lợi Hà Nội, 1 áo 500g, giá áo 1tr2, ship 30k, khai giá 1tr5, COD 800k",
+    "expected": {
+      "receiverphone": "0987654321",
+      "codamount": 800000,
+      "declaredvalue": 1500000,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "brand",
+    "text": "Gửi Hồng Anh 0987654321, số 3 đường Thanh Nhàn, Hà Nội, 1 gói kẹo kera 500g, thu hộ 1tr2",
+    "expected": {
+      "receivername": "Hồng Anh",
+      "receiverphone": "0987654321",
+      "parceldescription": "1 gói kẹo kera",
+      "codamount": 1200000,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "billion-user",
+    "text": "gửi hồng anh, số 3 đường thanh nhàn, phường hai bà trưng, hà nội. 1 gói kẹo kera thu hộ 1 tỉ 2",
+    "expected": {
+      "receivername": "hồng anh",
+      "receiverphone": null,
+      "codamount": null
+    }
+  },
+  {
+    "id": "ambiguous-price",
+    "text": "Gửi An 0987654321, 12 Lê Lợi Hà Nội, 1 áo 500g, 1 triệu 2",
+    "expected": {
+      "receiverphone": "0987654321",
+      "codamount": null,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "conflicting",
+    "text": "Gửi An 0987654321, 12 Lê Lợi Hà Nội, 1 áo, thu hộ 250k hoặc 350k",
+    "expected": {
+      "receiverphone": "0987654321",
+      "codamount": null
+    }
+  },
+  {
+    "id": "ml-unit",
+    "text": "Gửi An 0987654321, 12 Lê Lợi Hà Nội, 1 chai sữa 250ml, nặng 500g, COD 120k",
+    "expected": {
+      "receiverphone": "0987654321",
+      "parceldescription": "1 chai sữa 250ml",
+      "codamount": 120000,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "slang",
+    "text": "Gửi An 0987654321, 12 Lê Lợi Hà Nội, 1 áo 500g, thu hộ giùm tui 250k nha",
+    "expected": {
+      "receiverphone": "0987654321",
+      "codamount": 250000,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "no-phone",
+    "text": "Gửi An tới 12 Lê Lợi Hà Nội, 1 áo 500g, thu hộ 250k",
+    "expected": {
+      "receiverphone": null,
+      "codamount": 250000,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "district",
+    "text": "Gửi An 0987654321, 12 Lê Lợi, quận Hai Bà Trưng, Hà Nội, 1 áo 500g, thu hộ 250k",
+    "expected": {
+      "receiverphone": "0987654321",
+      "codamount": 250000,
+      "weight": 0.5
+    }
+  },
+  {
+    "id": "phone-spacing",
+    "text": "Gửi An, 0987 654 321, 12 Lê Lợi Hà Nội, 1 áo, nặng 0,5kg, thu hộ 250.000đ",
+    "expected": {
+      "receiverphone": "0987654321",
+      "codamount": 250000,
+      "weight": 0.5
+    }
+  }
+]

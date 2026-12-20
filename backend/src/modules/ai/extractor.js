@@ -18,9 +18,19 @@ export function makeExtractor({ apiKey, model, timeoutMs }) {
   const schema = z.toJSONSchema(Extraction, { target: 'draft-7' });
   delete schema.$schema;
   return async (maskedText, signal) => {
+    // Constrain selection to this request's masked references. The model must
+    // never invent or repair a phone number, even when interpreting prose.
+    const phoneRefs = [...new Set(maskedText.match(/\[TEL_[a-f0-9-]+\]/g) || [])];
+    const requestSchema = {
+      ...schema,
+      properties: {
+        ...schema.properties,
+        phoneRef: { anyOf: [{ type: 'null' }, ...(phoneRefs.length ? [{ type: 'string', enum: phoneRefs }] : [])] },
+      },
+    };
     const result = await client.models.generateContent({
       model, contents: maskedText,
-      config: { systemInstruction: instructions, responseMimeType: 'application/json', responseJsonSchema: schema, abortSignal: signal },
+      config: { systemInstruction: instructions, responseMimeType: 'application/json', responseJsonSchema: requestSchema, abortSignal: signal },
     });
     if (result.candidates?.[0]?.finishReason !== 'STOP' || !result.text?.trim()) throw new Error('AI_NO_USABLE_OUTPUT');
     try {

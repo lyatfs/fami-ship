@@ -41,7 +41,7 @@ test('T07–T08: only whole weight fragments in steps of 10g and ordered cm', as
 test('T09: unique request-local phone references, no sender or ambiguous number', async () => {
   const refs = new Set();
   const reader = createShipmentReader({ extract: async masked => {
-    assert.doesNotMatch(masked, /987|654|321/);
+    assert.doesNotMatch(masked, /0987654321|\+84 987 654 321|0987 654 321/);
     const phoneRef = masked.match(/\[TEL_[a-f0-9-]+\]/)[0];
     refs.add(phoneRef);
     return { ...raw, phoneRef };
@@ -78,4 +78,32 @@ test('SDK receives masked text only, rejects malformed JSON and incomplete outpu
   await assert.rejects(reader('Gửi An 0987654321'), /AI_INVALID_OUTPUT/);
   await assert.rejects(reader('Gửi An 0987654321'), /AI_NO_USABLE_OUTPUT/);
   assert.equal(calls, 2);
+});
+
+
+test('Gemini schema restricts phone choices per request and preserves long colloquial COD', async t => {
+  const seen = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const body = JSON.parse(init.body);
+    const masked = body.contents[0].parts[0].text;
+    const refs = masked.match(/\[TEL_[a-f0-9-]+\]/g) || [];
+    const choices = body.generationConfig.responseJsonSchema.properties.phoneRef.anyOf;
+    assert.deepEqual(choices, [{type:'null'}, ...(refs.length ? [{type:'string',enum:refs}] : [])]);
+    assert.doesNotMatch(init.body, /0987654321|0912345678/);
+    seen.push(refs);
+    return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({
+      ...raw, receiverName:'An', goodsText:'2 áo', addressText:'175 Ngõ Quỳnh Hà Nội',
+      weightText:'500g', codText:'thu hộ giúp mình 1 triệu 2', phoneRef:refs.length === 1 ? refs[0] : null,
+    })}]}}]});
+  });
+  const reader = createShipmentReader({ai:{provider:'gemini',apiKey:'test-only',model:'fake',timeoutMs:1000}});
+  const sentence = 'Gửi cho An 2 áo tới 175 Ngõ Quỳnh Hà Nội, PHONE nặng 500g, thu hộ giúp mình 1 triệu 2';
+  for (const phone of ['0987654321,', '0987654321,', '', '0987654321 hoặc 0912345678,']) {
+    const result = await reader(sentence.replace('PHONE', phone));
+    assert.equal(result.status, 'DRAFT');
+    assert.equal(result.fields.codamount, phone.includes('hoặc') ? undefined : 1200000);
+    assert.equal(result.fields.weight, phone.includes('hoặc') ? undefined : 0.5);
+    assert.equal(result.fields.receiverphone, phone === '0987654321,' ? '0987654321' : undefined);
+  }
+  assert.notEqual(seen[0][0], seen[1][0]);
 });
