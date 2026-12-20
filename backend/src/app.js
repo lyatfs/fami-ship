@@ -2,6 +2,7 @@ import express from 'express';
 import { query } from './db.js';
 import { notFoundRoute, errorHandler } from './middleware/error.js';
 import { authRoutes } from './modules/auth/routes.js';
+import { aiRoutes } from './modules/ai/routes.js';
 import { catalogRoutes } from './modules/catalog/routes.js';
 import { adminRoutes } from './modules/admin/routes.js';
 import { shipmentRoutes } from './modules/shipments/routes.js';
@@ -14,7 +15,7 @@ import { incidentRoutes } from './modules/incidents/routes.js';
 import { financeRoutes } from './modules/finance/routes.js';
 import { reportRoutes, publicRoutes } from './modules/reports/routes.js';
 
-export function createApp({ extraRoutes } = {}) {
+export function createApp({ extraRoutes, ai } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '1mb' }));
@@ -25,6 +26,7 @@ export function createApp({ extraRoutes } = {}) {
   });
 
   app.use('/api/auth', authRoutes);
+  app.use('/api', aiRoutes(ai));
   app.use('/api', publicRoutes);
   app.use('/api', catalogRoutes, adminRoutes, shipmentRoutes, pickupRoutes, warehouseRoutes, tripRoutes, deliveryRoutes, returnRoutes, incidentRoutes, financeRoutes, reportRoutes);
 

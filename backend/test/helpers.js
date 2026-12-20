@@ -1,5 +1,10 @@
 import 'dotenv/config';
-if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+const testUrl = new URL(process.env.TEST_DATABASE_URL || 'postgres://localhost/');
+const mainUrl = new URL(process.env.DATABASE_URL || 'postgres://fami:fami@localhost:5433/fami_ship');
+if (!decodeURIComponent(testUrl.pathname).endsWith('_test') || testUrl.pathname === mainUrl.pathname || testUrl.search) {
+  throw new Error('TEST_DATABASE_URL phải trỏ đến DB riêng có đuôi _test, được phép xóa dữ liệu.');
+}
+process.env.DATABASE_URL = testUrl.href;
 const { default: supertest } = await import('supertest');
 const { createApp } = await import('../src/app.js');
 
@@ -24,6 +29,8 @@ export async function as(username) {
 }
 
 export async function resetDb({ seed = true } = {}) {
+  const { pool } = await import('../src/db.js');
+  if (pool.options.connectionString !== testUrl.href) throw new Error('Kết nối hiện tại không phải DB kiểm thử.');
   const { reset } = await import('../scripts/reset.js');
   await reset({ seed });
 }
