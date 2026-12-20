@@ -1,3 +1,4 @@
+import { mountShipmentPet } from './shipment-pet.js';
 import { dashboardData } from './dashboard.js';
 import { serializeCSV } from './csv.js';
 import { ROLE_NAMES } from './data.js';
@@ -334,7 +335,18 @@ function openModal(type,id='') {
   dialog.showModal(); dialog.querySelector('input,select,textarea')?.focus();
 }
 
+const shipmentPet = mountShipmentPet({ applyDraft(fields) {
+  if (!user || user.role !== 'SHOP' || !canView(user,'shipments',state)) return;
+  openModal('createShipment');
+  const form = dialog.querySelector('#modal-form');
+  for (const [name,value] of Object.entries(fields)) {
+    const control = form.elements.namedItem(name);
+    if (control) { control.value = String(value); control.dispatchEvent(new Event('input',{bubbles:true})); }
+  }
+  toast('Đã điền bản nháp. Hãy kiểm tra và bổ sung thông tin trước khi lưu.');
+} });
 function render() {
+  shipmentPet.update(user?.usercode, !!user && user.role === 'SHOP' && canView(user,'shipments',state) && key().page !== 'tracking');
   tableContext=null;
   const {page,id}=key();
   if(page==='tracking'){app.innerHTML=trackingPage();return;}

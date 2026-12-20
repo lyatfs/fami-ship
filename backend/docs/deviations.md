@@ -1,0 +1,17 @@
+# Trạng thái triển khai backend
+
+Giao diện Vite đọc dữ liệu đã giới hạn theo tài khoản qua `GET /api/workspace`. Các thao tác nghiệp vụ của giao diện gọi API và ghi vào PostgreSQL trong transaction; bộ dữ liệu demo trong `dist/core.js` chỉ còn phục vụ kiểm thử độc lập. `db:bootstrap` tạo duy nhất tài khoản admin cùng danh mục vai trò/trạng thái; Shop, kho, vùng, tuyến, phương tiện và tài khoản nghiệp vụ được tạo trong giao diện.
+
+## Khác tài liệu thiết kế
+
+- Phiếu tiếp nhận cho phép không có `pickuptaskcode` lẫn `tripcode` đối với kiện giao thất bại nhận lại tại kho. Tiếp nhận từ nhiệm vụ lấy hoặc chuyến yêu cầu chọn đúng một nguồn.
+- `return_handovers` lưu phiếu `PENDING` trước khi xác nhận thực tế. Yêu cầu hoàn chỉ thành `COMPLETED` khi phiếu được xác nhận.
+- Vùng phục vụ có thể gắn mã quận/huyện; một vùng không gắn quận/huyện bao phủ cả tỉnh. `user_service_areas` lưu mã vùng, còn `user.areas` trong API trả về mã tỉnh để kiểm tra phạm vi.
+- `status_transitions` là danh mục tham chiếu. Quy tắc chuyển bước được kiểm trong từng service. Các giao dịch ghi audit log.
+- Nộp tiền COD qua giao diện tạo một phiếu cho một giao dịch COD; bảng chi tiết hỗ trợ nhiều giao dịch để mở rộng sau.
+
+## Giới hạn cần cấu hình khi triển khai rộng
+
+- Dashboard và Báo cáo tổng hợp bằng SQL. Màn hình nghiệp vụ tải theo từng trang vận đơn, rồi ghép dữ liệu trong trình duyệt để lọc và xuất CSV. Với phạm vi lớn vẫn cần chuyển dần từng danh sách sang phân trang trực tiếp.
+- Cước và SLA hiện dùng thông số mẫu. Chuyển khoản chỉ mô phỏng. Xem [quy tắc vận hành](operations.md).
+- Môi trường production cần HTTPS, nơi lưu secret, backup PostgreSQL, giám sát và triển khai API/Vite sau reverse proxy. Các lệnh Docker trong README dành cho máy phát triển.
