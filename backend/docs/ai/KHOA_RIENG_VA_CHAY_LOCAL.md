@@ -1,6 +1,6 @@
 # Chạy FAMI Ship với API key Gemini riêng
 
-Mỗi thành viên chạy frontend, backend và PostgreSQL trên máy mình. Không cần Render/Neon. Khi mở pet Chopper bằng tài khoản SHOP, nhập API key một lần; backend lưu mã hóa trong PostgreSQL theo tài khoản đang đăng nhập. Không có tài khoản Google hay khóa dùng chung trong repo.
+Mỗi thành viên chạy frontend, backend và PostgreSQL trên máy mình. Khi mở pet Chopper bằng tài khoản SHOP, nhập API key một lần; backend lưu mã hóa trong PostgreSQL theo tài khoản đang đăng nhập. Không có tài khoản Google hay khóa dùng chung trong repo.
 
 ## 1. Chuẩn bị
 
@@ -63,7 +63,7 @@ Cửa sổ 2, tại gốc repo:
 npm run dev
 ```
 
-Mở http://127.0.0.1:4173. Nếu trước đây đã cấu hình server chung, bỏ FAMI_API_TARGET trong .env.local ở gốc hoặc đặt http://127.0.0.1:3300, rồi khởi động lại Vite.
+Mở http://127.0.0.1:4173. Vite chuyển yêu cầu API tới backend local tại http://127.0.0.1:3300.
 
 Với database mới: đăng nhập admin, tạo Shop đang hoạt động, danh mục vùng lấy/giao hàng, rồi tạo tài khoản vai trò SHOP và liên kết đúng Shop/quyền tạo đơn. Admin/Quản lý không hiện pet tạo đơn dành cho SHOP. Với database demo đã có, giữ các tài khoản hiện tại.
 
@@ -100,10 +100,6 @@ npm test
 Tại gốc repo: `npm test`, `npm run build`. Test trình duyệt: `node tests/browser/ai-keys.mjs` và `node tests/browser/ai-reapply.mjs` cần frontend/backend demo local đang chạy; mock Gemini để không tiêu quota. Có thể đặt PLAYWRIGHT_CHROMIUM_EXECUTABLE tới Chrome cục bộ hoặc cài Chromium bằng Playwright.
 
 Dừng ứng dụng bằng Ctrl+C trong từng terminal. `docker compose stop` dừng database và giữ dữ liệu; không dùng down -v nếu muốn giữ tài khoản và khóa đã lưu.
-
-## Ghi chú server cũ
-
-Hướng triển khai nhóm hiện tại là local với key cá nhân. Database Neon Free đã tạo trước đó chưa bị xóa; backend Render chưa được tạo do thiếu quyền GitHub. Không dùng các tài nguyên cloud này trong hướng dẫn trên.
 
 ## Kết quả xác minh bản cập nhật
 
