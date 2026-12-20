@@ -6,6 +6,10 @@ REST API và cơ sở dữ liệu PostgreSQL cho FAMI Ship. Giao diện Vite đ�
 - API chạy ở `http://localhost:3300/api`, xem [docs/api.md](docs/api.md).
 - Mọi lệnh bên dưới chạy **trong thư mục `backend/`**.
 
+## Trợ lý tạo vận đơn
+
+Chạy `npm ci` và `npm run db:migrate` để cài bộ đọc và thêm bảng hạn mức ở migration 013. Trợ lý mặc định tắt. Xem [cách bật chế độ mô phỏng và các câu nhập mẫu](docs/api.md#trợ-lý-điền-vận-đơn). Khi chạy `npm test`, dùng database riêng có tên kết thúc bằng `_test` vì bộ kiểm thử tạo lại schema. Kiểm thử dùng dữ liệu giả, không cần khóa Gemini.
+
 ## Cần cài
 
 | | Windows | Linux |
@@ -196,7 +200,7 @@ Mật khẩu chung: `demo123`.
 ## Cấu trúc
 
 ```
-migrations/   schema SQL (001–012)
+migrations/   schema SQL (001–013)
 seed/         dữ liệu mẫu (demo-data.js chép từ ../dist/data.js) và danh mục trạng thái
 scripts/      migrate.js, bootstrap-admin.js, reset.js, clear-bootstrap-catalog.js
 src/lib/      sinh mã, phạm vi dữ liệu, trạng thái, lỗi, phân trang

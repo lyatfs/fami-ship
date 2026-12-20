@@ -35,7 +35,7 @@ Xem [hướng dẫn cước, KPI, phân trang và thanh toán mô phỏng](opera
 
 ## Trợ lý điền vận đơn
 
-`GET /workspace` giữ nguyên dữ liệu nghiệp vụ và phân trang. `data.features.aiShipment` cho biết trợ lý có sẵn cho Shop hiện tại hay không. Chỉ Shop đang hoạt động và có quyền `shipments` mới dùng được.
+`GET /workspace` giữ nguyên dữ liệu nghiệp vụ và phân trang. `data.features.aiShipment` cho biết trợ lý có sẵn cho Shop hiện tại hay không. `data.features.aiShipmentDemo` bật nhãn mô phỏng khi dùng bộ đọc giả. Chỉ Shop đang hoạt động và có quyền `shipments` mới dùng được.
 
 `POST /ai/shipment-draft` chỉ nhận JSON `{ "text": "..." }` với 1–1.000 ký tự sau khi bỏ khoảng trắng hai đầu. Không gửi mã shop hoặc khóa chống trùng. API không tạo vận đơn. Đọc `data` theo mẫu sau.
 
@@ -67,7 +67,11 @@ Chạy `npm ci` và `npm run db:migrate` trên DB phát triển. Đặt `AI_SHIP
 
 Mặc định tắt AI. Với `AI_PROVIDER=gemini`, chỉ cấp `GEMINI_API_KEY` cho backend. Thiếu khóa sẽ tắt trợ lý. Tên và địa chỉ vẫn có thể gửi đến nhà cung cấp sau khi che số. Chỉ dùng dữ liệu hư cấu khi thử. `AI_MODEL` và `AI_TIMEOUT_MS` được đọc khi khởi động. Hạn mức mỗi tiến trình mặc định là 10 lượt/phút/người và 30 lượt/phút/shop.
 
-Tất cả tiến trình dùng chung DB chỉ xử lý một lượt Gemini tại một thời điểm. Khi bận, API trả 429. Khi xác nhận hết quota ngày hoặc credits, bảng `ai_quota` giữ lý do và thời điểm khóa. Chỉ sau khi người vận hành xác nhận đã có lại hạn mức mới chạy `UPDATE ai_quota SET reason=NULL, blockedat=NULL WHERE provider='gemini'`. Không tự nạp tiền hoặc đổi khóa.
+Tất cả tiến trình API dùng chung PostgreSQL chỉ xử lý một lượt Gemini tại một thời điểm. Khi bận, API trả 429. Migration `013_ai_quota.sql` lưu trạng thái này qua lần khởi động lại. Lỗi 429 thông thường tạm dừng 60 giây. Nếu Gemini xác nhận hạn mức theo ngày, hệ thống cho phép thử lại sau nửa đêm theo giờ Los Angeles. Header `Retry-After` tính bằng giây. Tải lại trang để cập nhật trạng thái trợ lý.
+
+Hết số dư (402) hoặc thông báo khóa rõ ràng không kèm thời hạn sẽ khóa trợ lý tới khi người vận hành xác nhận đã có lại hạn mức. Khi đó mới chạy `UPDATE ai_quota SET reason=NULL, blockedat=NULL, retryat=NULL WHERE provider='gemini'`. Không tự nạp tiền hoặc đổi khóa.
+
+Các tài liệu bàn giao trong `docs/ai/` ghi lại kết quả bộ trích xuất độc lập của Sáng trước khi tích hợp. Cấu hình `AI_QUOTA_STATE_PATH` chỉ dành cho chạy bộ trích xuất độc lập trên một máy. API dùng bảng `ai_quota` và không cần tệp trạng thái.
 
 ### Xác nhận và gửi lại
 

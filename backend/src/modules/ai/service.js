@@ -3,6 +3,7 @@ import { query, withTx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { activeAreas } from '../shipments/areas.js';
 import { resolveArea } from './areas.js';
+import { classify, quotaError } from './quota.js';
 
 const text = z.string().trim().min(1).max(1000);
 const cm = z.int().positive().max(99999999);
@@ -42,39 +43,44 @@ export async function buildDraft(result) {
 }
 
 function providerBlock(err) {
-  const code = err.code || err.message;
-  if (['AI_QUOTA_EXHAUSTED', 'AI_CREDITS_EXHAUSTED'].includes(code)) return code;
-  // Generic throttling does not mean a daily quota was exhausted.
+  const block = classify(err, Date.now());
+  if (block && block.code !== 'AI_RATE_LIMITED') return block;
+  // Explicit provider blocks without a reset time require an operator reset.
+  const reasons = [err.code, err.message];
   try {
     const { status, details = [] } = JSON.parse(err.message).error;
-    for (const reason of [status, ...details.map(d => d.reason)]) {
-      if (['AI_QUOTA_EXHAUSTED', 'AI_CREDITS_EXHAUSTED'].includes(reason)) return reason;
-    }
-    if (err.status === 429 && details.some(d => d.violations?.some(v => /PerDay/i.test(v.quotaId)))) return 'AI_QUOTA_EXHAUSTED';
-  } catch { /* No explicit daily quota signal. */ }
+    reasons.push(status, ...details.map(d => d.reason));
+  } catch { /* No SDK error body. */ }
+  const code = reasons.find(r => ['AI_QUOTA_EXHAUSTED', 'AI_CREDITS_EXHAUSTED'].includes(r));
+  return code ? { code, retryAt: null } : block;
 }
 
 export async function quotaAvailable() {
-  return (await query("SELECT 1 FROM ai_quota WHERE provider='gemini' AND reason IS NULL")).rowCount > 0;
+  return (await query("SELECT 1 FROM ai_quota WHERE provider='gemini' AND ((reason IS NULL AND retryat IS NULL) OR retryat<=now())")).rowCount > 0;
 }
 
 export async function guardedRead(read) {
   // One Gemini call at a time across server processes. Never queue behind a slow request.
   const result = await withTx(async client => {
-    const { rows } = await client.query("SELECT reason FROM ai_quota WHERE provider='gemini' FOR UPDATE SKIP LOCKED");
-    if (!rows[0]) throw new Error('AI_RATE_LIMITED');
-    if (rows[0].reason) throw new Error(rows[0].reason);
+    const { rows: [state] } = await client.query("SELECT reason, retryat, retryat<=now() AS expired FROM ai_quota WHERE provider='gemini' FOR UPDATE SKIP LOCKED");
+    if (!state) throw quotaError('AI_QUOTA_BUSY');
+    if (state.expired) {
+      await client.query("UPDATE ai_quota SET reason=NULL, blockedat=NULL, retryat=NULL WHERE provider='gemini'");
+    } else if (state.reason || state.retryat) {
+      throw quotaError(state.reason ?? 'AI_RATE_LIMITED', state.retryat?.toISOString());
+    }
     try {
       return { value: await read() };
     } catch (err) {
-      const reason = providerBlock(err);
-      if (!reason) throw err;
-      await client.query("UPDATE ai_quota SET reason=$1, blockedat=now() WHERE provider='gemini'", [reason]);
-      return { reason };
+      const block = providerBlock(err);
+      if (!block) throw err;
+      const reason = block.code === 'AI_RATE_LIMITED' ? null : block.code;
+      await client.query("UPDATE ai_quota SET reason=$1, blockedat=now(), retryat=$2 WHERE provider='gemini'", [reason, block.retryAt]);
+      return { block };
     }
   });
   // Commit the block before signalling the error.
-  if (result.reason) throw new Error(result.reason);
+  if (result.block) throw quotaError(result.block.code, result.block.retryAt);
   return result.value;
 }
 
@@ -89,11 +95,15 @@ export function draftError(err, res, timedOut) {
   if (['AI_INVALID_OUTPUT', 'UNSUPPORTED_FRAGMENT', 'AI_NO_USABLE_OUTPUT'].includes(code)) {
     throw new AppError(502, 'Kết quả đọc không hợp lệ. Hãy nhập tay.');
   }
+  if (err.retryAt) {
+    res.set('Retry-After', String(Math.max(1, Math.ceil((Date.parse(err.retryAt) - Date.now()) / 1000))));
+    throw new AppError(429, 'Đã hết lượt AI tạm thời. Bạn có thể nhập tay hoặc thử lại sau.');
+  }
   if (['AI_QUOTA_EXHAUSTED', 'AI_CREDITS_EXHAUSTED'].includes(code)) {
     throw new AppError(503, 'Trợ lý AI tạm khóa do hết hạn mức. Hãy nhập tay.');
   }
-  if (code === 'AI_RATE_LIMITED' || err.status === 429) {
-    res.set('Retry-After', '60');
+  if (code === 'AI_RATE_LIMITED' || code === 'AI_QUOTA_BUSY' || err.status === 429) {
+    res.set('Retry-After', code === 'AI_QUOTA_BUSY' ? '1' : '60');
     throw new AppError(429, 'Vui lòng chờ và thử lại hoặc nhập tay.');
   }
   throw new AppError(503, 'Trợ lý chưa sẵn sàng. Bạn có thể nhập tay.');

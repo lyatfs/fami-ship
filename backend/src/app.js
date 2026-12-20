@@ -27,7 +27,7 @@ export function createApp({ extraRoutes, ai } = {}) {
 
   app.use('/api/auth', authRoutes);
   const drafts = aiRoutes(ai);
-  app.locals.canDraftShipment = drafts.canDraftShipment;
+  app.locals.draftFeatures = drafts.features;
   app.use('/api', drafts.router);
   app.use('/api', publicRoutes);
   app.use('/api', catalogRoutes, adminRoutes, shipmentRoutes, pickupRoutes, warehouseRoutes, tripRoutes, deliveryRoutes, returnRoutes, incidentRoutes, financeRoutes, reportRoutes);

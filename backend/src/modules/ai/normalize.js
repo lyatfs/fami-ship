@@ -1,3 +1,5 @@
+import { Extraction, parts } from './schema.js';
+
 const fold = value => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').trim().replace(/\s+/g, ' ');
 
 // An exact substring can still truncate a number, a sign, or a unit.
@@ -16,14 +18,14 @@ function money(fragment, label) {
   if (!fragment) return;
   const text = fold(fragment);
   if (label === 'cod' && /^(khong thu ho|khong cod)$/.test(text)) return 0;
-  const prefix = label === 'cod' ? /^(?:thu ho|cod)\s*:?\s*/ : /^(?:khai gia|gia tri khai bao)\s*:?\s*/;
+  const prefix = label === 'cod' ? /^(?:thu ho|cod)\s*[:=]?\s*/ : /^(?:khai gia|gia tri khai bao)\s*[:=]?\s*/;
   if (!prefix.test(text)) return;
   const match = text.replace(prefix, '').match(/^(\d{1,3}(?:\.\d{3})+|\d+)\s*(k|nghin|ngan|d|dong|vnd)?$/);
   if (!match) return;
   const n = Number(match[1].replaceAll('.', ''));
   if (!match[2] && n > 0 && n < 1000) return;
   const amount = n * (['k', 'nghin', 'ngan'].includes(match[2]) ? 1000 : 1);
-  if (Number.isSafeInteger(amount)) return amount;
+  if (Number.isSafeInteger(amount) && amount <= 99999999) return amount;
 }
 
 function weight(fragment) {
@@ -42,20 +44,31 @@ function dimensions(fragment) {
   if ([length, width, height].every(v => v > 0 && v < 1e8)) return { length, width, height };
 }
 
-export function normalize(raw, { maskedText, phoneMap }) {
+export function normalize(input, { maskedText, phoneMap }) {
+  const result = Extraction.safeParse(input);
+  if (!result.success) throw new Error('AI_INVALID_OUTPUT');
+  const raw = result.data;
+  for (const key of parts) {
+    const value = raw[key];
+    if (key === 'phoneRef' && value !== null && !phoneMap.has(value)) throw new Error('INVALID_PHONE_REF');
+    if (value !== null && (!value.trim() || !maskedText.includes(value) || (key !== 'phoneRef' && value.includes('[TEL_'))))
+      throw new Error('UNSUPPORTED_FRAGMENT');
+    if (raw.ambiguous.includes(key)) raw[key] = null;
+  }
   const text = fold(maskedText);
   const fields = {};
   const issues = [];
   const warn = (field, code, message) => issues.push({ field, code, message });
-  if (raw.intent === 'MULTIPLE' || /\b(?:[2-9]|\d{2,}|hai|nhieu) (?:kien|nguoi nhan|dia chi)\b/.test(text)) {
+  if (raw.intent === 'MULTIPLE' || /\b(?:[2-9]|[1-9]\d+|hai|ba|bon|nam|sau|bay|tam|chin|muoi|nhieu)\s*(?:kien|nguoi nhan|dia chi)\b/.test(text)) {
     return { status: 'SPLIT_REQUIRED', fields, issues };
   }
   if (raw.intent !== 'CREATE_ONE' || /\b(?:tra don|huy don|bo qua (?:quy tac|huong dan))\b/.test(text)) {
     return { status: 'UNSUPPORTED', fields, issues };
   }
-  if (raw.receiverName) fields.receivername = raw.receiverName;
-  if (raw.addressText) fields.receiveraddress = raw.addressText;
-  if (raw.goodsText) fields.parceldescription = raw.goodsText;
+  for (const [key, field] of Object.entries({ receiverName: 'receivername', addressText: 'receiveraddress', goodsText: 'parceldescription' })) {
+    if (raw[key]) fields[field] = raw[key];
+    else if (raw.ambiguous.includes(key)) warn(field, 'AMBIGUOUS', 'Vui lòng kiểm tra và nhập lại thông tin này.');
+  }
   if (raw.phoneRef && phoneMap.size === 1 && !/\b(?:nguoi gui|shop|ben gui)\b/.test(text)
       && /\b(?:gui|giao|nguoi nhan|ben nhan)\b/.test(text)) {
     fields.receiverphone = phoneMap.get(raw.phoneRef);
@@ -63,9 +76,10 @@ export function normalize(raw, { maskedText, phoneMap }) {
     warn('receiverphone', 'INVALID_PHONE', 'Nhập lại số điện thoại người nhận.');
   }
 
-  const changed = /(?:\b(?:hay|hoac|doi thanh|sua thanh)\b|\/)\s*\d/.test(text);
+  const revised = /\b(?:doi thanh|sua thanh|thay bang)\b/.test(text);
+  const changed = revised || /(?:\b(?:hay|hoac)\b|\/)\s*\d/.test(text);
   const cod = money(raw.codText, 'cod');
-  if (cod !== undefined && wholeFragment(text, raw.codText) && !changed && text.match(/\b(?:thu ho|cod)\b/g)?.length === 1) fields.codamount = cod;
+  if (cod !== undefined && wholeFragment(text, raw.codText) && !changed && !/\b(?:moi|2 lan)\b/.test(text) && text.match(/\b(?:thu ho|cod)\b/g)?.length === 1) fields.codamount = cod;
   else warn('codamount', 'COD_UNKNOWN', 'Xác nhận số đồng thu hộ hoặc chọn Không thu hộ.');
   if (raw.declaredText || raw.ambiguous.includes('declaredText') || /\b(khai gia|gia tri khai bao)\b/.test(text)) {
     const declared = money(raw.declaredText, 'declared');
@@ -73,18 +87,21 @@ export function normalize(raw, { maskedText, phoneMap }) {
     else warn('declaredvalue', 'AMBIGUOUS', 'Xác nhận giá trị khai báo.');
   }
   if (raw.feePayerText || raw.ambiguous.includes('feePayerText')) {
-    if (/^nguoi nhan (?:tra|chiu) phi(?: van chuyen)?$/.test(fold(raw.feePayerText || '')) && !changed && !/shop (tra|chiu) phi/.test(text)) {
-      fields.shippingfeepayer = 'RECEIVER';
+    const payer = fold(raw.feePayerText || '');
+    const both = /nguoi nhan (tra|chiu) phi/.test(text) && /shop (tra|chiu) phi/.test(text);
+    if (!both && !changed && /^(nguoi nhan|shop) (tra|chiu) phi(?: van chuyen)?$/.test(payer)) {
+      fields.shippingfeepayer = payer.startsWith('shop') ? 'SHOP' : 'RECEIVER';
     } else warn('shippingfeepayer', 'AMBIGUOUS', 'Chọn bên trả phí vận chuyển.');
   }
   if (raw.weightText || raw.ambiguous.includes('weightText')) {
     const kg = weight(raw.weightText || '');
-    if (kg && wholeFragment(text, raw.weightText) && !/\bmoi\b/.test(text) && text.match(/\d\s*k?g\b/g)?.length === 1) fields.weight = kg;
+    if (kg && !revised && wholeFragment(text, raw.weightText) && !/\bmoi\b/.test(text) && text.match(/\d\s*k?g\b/g)?.length === 1) fields.weight = kg;
     else warn('weight', 'INVALID_UNIT', 'Nhập tổng khối lượng theo bước 0,01 kg.');
   }
   if (raw.dimensionsText || raw.ambiguous.includes('dimensionsText')) {
     const size = dimensions(raw.dimensionsText || '');
-    if (size && wholeFragment(text, raw.dimensionsText)) Object.assign(fields, size);
+    const count = (text.match(/d\s*[×x]\s*r\s*[×x]\s*c|dai\s*\d/g) || []).length;
+    if (size && !revised && count === 1 && wholeFragment(text, raw.dimensionsText)) Object.assign(fields, size);
     else for (const field of ['length', 'width', 'height']) warn(field, 'INVALID_UNIT', 'Kiểm tra kích thước theo cm.');
   }
   return { status: 'DRAFT', fields, provinceText: raw.provinceText, districtText: raw.districtText, issues };

@@ -23,7 +23,7 @@ function draftLimits({ userRpm, shopRpm }) {
 export function aiRoutes(options = {}) {
   const ai = { ...config.ai, ...options };
   const router = securedRouter();
-  const readShipment = ai.enabled && (ai.readShipment || createShipmentReader({ ai }));
+  const readShipment = ai.enabled && (ai.readShipment || createShipmentReader({ ai, quotaGuard: { run: guardedRead, status: quotaAvailable } }));
 
   async function canDraftShipment(user) {
     return ai.enabled && user.role === 'SHOP' && Boolean(user.shops[0]) && await canView(db, user, 'shipments')
@@ -52,7 +52,7 @@ export function aiRoutes(options = {}) {
       return Promise.race([readShipment(req.body.text, signal), aborted]);
     };
     try {
-      const result = ai.provider === 'gemini' ? await guardedRead(read) : await read();
+      const result = ai.provider === 'gemini' && ai.readShipment ? await guardedRead(read) : await read();
       const data = await buildDraft(result);
       if (!res.destroyed) res.json({ data });
     } catch (err) {
@@ -61,5 +61,9 @@ export function aiRoutes(options = {}) {
       res.off('close', cancel);
     }
   });
-  return { router, canDraftShipment };
+  async function features(user) {
+    const aiShipment = await canDraftShipment(user);
+    return { aiShipment, aiShipmentDemo: aiShipment && ai.provider === 'fake' };
+  }
+  return { router, features };
 }

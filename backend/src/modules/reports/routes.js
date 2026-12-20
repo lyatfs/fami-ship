@@ -13,7 +13,7 @@ export const reportRoutes = securedRouter();
 
 reportRoutes.get('/workspace', async (req, res) => {
   const data = await workspaceFor(db, req.user, req.query);
-  data.features = { aiShipment: await req.app.locals.canDraftShipment(req.user) };
+  data.features = await req.app.locals.draftFeatures(req.user);
   res.set('Cache-Control', 'no-store').json({ data });
 });
 

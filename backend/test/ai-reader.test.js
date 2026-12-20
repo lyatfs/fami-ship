@@ -74,7 +74,7 @@ test('SDK receives masked text only, rejects malformed JSON and incomplete outpu
     const finishReason = calls === 1 ? 'STOP' : 'MAX_TOKENS';
     return Response.json({ candidates: [{ finishReason, content: { parts: [{ text: '{' }] } }] });
   });
-  const reader = createShipmentReader({ ai: { provider: 'gemini', apiKey: 'test-only', model: 'fake', timeoutMs: 1000 } });
+  const reader = createShipmentReader({ quotaGuard: { run: fn => fn() }, ai: { provider: 'gemini', apiKey: 'test-only', model: 'fake', timeoutMs: 1000 } });
   await assert.rejects(reader('Gửi An 0987654321'), /AI_INVALID_OUTPUT/);
   await assert.rejects(reader('Gửi An 0987654321'), /AI_NO_USABLE_OUTPUT/);
   assert.equal(calls, 2);

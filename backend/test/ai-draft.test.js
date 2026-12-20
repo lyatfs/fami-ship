@@ -23,6 +23,16 @@ const counts = async () => (await pool.query(`SELECT (SELECT count(*) FROM shipm
 before(async () => { await resetDb(); token = await login('shop.an'); });
 after(() => pool.end());
 
+test('workspace returns scoped operational data alongside the AI feature flags', async () => {
+  for (const enabled of [true, false]) {
+    const { body: { data } } = await client({ enabled }).get('/api/workspace?history=none')
+      .set('Authorization', 'Bearer ' + token).expect(200).expect('Cache-Control', 'no-store');
+    assert.deepEqual(data.features, { aiShipment: enabled, aiShipmentDemo: enabled });
+    assert.ok(data.shipments.length > 0 && data.shipments.every(row => row.shopcode === 'SHOP001'));
+    assert.ok(data.parcels.length > 0);
+  }
+});
+
 test('A–D, T13: draft is read-only, confirmation uses edited values', async () => {
   const app = client();
   assert.equal(await feature(app), true);
@@ -181,7 +191,11 @@ test('shared quota blocks survive a new app, overlapping calls and ordinary 429 
     return busy.promise;
   } };
   const app = client(options);
-  await post(app).expect(429);
+  await post(app).expect(429).expect('Retry-After', /\d+/);
+  assert.equal(await feature(app), false);
+  await post(client(options)).expect(429);
+  assert.equal(calls, 1);
+  await pool.query("UPDATE ai_quota SET retryat=now()-interval '1 second' WHERE provider='gemini'");
   assert.equal(await feature(app), true);
   const pending = post(app).then(res => res.status);
   await started.promise;
@@ -191,8 +205,38 @@ test('shared quota blocks survive a new app, overlapping calls and ordinary 429 
   assert.equal(await feature(client(options)), false);
   await post(client(options)).expect(503);
   assert.equal(calls, 2);
-  await pool.query("UPDATE ai_quota SET reason=NULL, blockedat=NULL WHERE provider='gemini'");
+  await pool.query("UPDATE ai_quota SET reason=NULL, blockedat=NULL, retryat=NULL WHERE provider='gemini'");
   assert.equal(await feature(app), true);
+});
+
+test('Gemini reader shares daily blocks across apps and preserves manual shipment creation', async () => {
+  let calls = 0;
+  const options = { provider: 'gemini', model: 'test', apiKey: 'test-only', client: { models: {
+    async generateContent({ contents }) {
+      assert.doesNotMatch(contents, /0987654321/);
+      calls++;
+      if (calls === 1) throw { status: 429, details: [{ violations: [{ quotaId: 'RequestsPerDay' }] }] };
+      throw { status: 402 };
+    }
+  } } };
+  try {
+    await post(client(options)).expect(429).expect('Retry-After', /\d+/);
+    assert.equal(await feature(client(options)), false);
+    await post(client(options)).expect(429);
+    assert.equal(calls, 1);
+    const { rows: [state] } = await pool.query("SELECT reason, retryat AT TIME ZONE 'America/Los_Angeles' AS midnight FROM ai_quota WHERE provider='gemini'");
+    assert.equal(state.reason, 'AI_QUOTA_EXHAUSTED');
+    assert.equal(state.midnight.getHours(), 0);
+    await pool.query("UPDATE ai_quota SET retryat=now()-interval '1 second' WHERE provider='gemini'");
+    assert.equal(await feature(client(options)), true);
+    await post(client(options)).expect(503);
+    await post(client(options)).expect(503);
+    assert.equal(calls, 2);
+    assert.equal(await feature(client(options)), false);
+    await client(options).post('/api/shipments').set('Authorization', 'Bearer ' + token).send(NEW_SHIPMENT).expect(201);
+  } finally {
+    await pool.query("UPDATE ai_quota SET reason=NULL, blockedat=NULL, retryat=NULL WHERE provider='gemini'");
+  }
 });
 
 test('explicit SDK credit exhaustion persists until operator reset', async () => {
@@ -202,7 +246,7 @@ test('explicit SDK credit exhaustion persists until operator reset', async () =>
     await post(app).expect(503);
     assert.equal(await feature(app), false);
   } finally {
-    await pool.query("UPDATE ai_quota SET reason=NULL, blockedat=NULL WHERE provider='gemini'");
+    await pool.query("UPDATE ai_quota SET reason=NULL, blockedat=NULL, retryat=NULL WHERE provider='gemini'");
   }
 });
 

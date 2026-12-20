@@ -12,7 +12,7 @@
     "db:migrate": "node scripts/migrate.js",
     "db:bootstrap": "node scripts/bootstrap-admin.js",
     "db:reset": "node scripts/reset.js",
-    "test": "node --test --test-concurrency=1 test/*.test.js"
+    "test": "node --test --test-concurrency=1 test/*.test.js test/*.test.mjs"
   },
   "dependencies": {
     "@google/genai": "3.12.0",
