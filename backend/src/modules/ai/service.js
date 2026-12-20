@@ -55,8 +55,11 @@ function providerBlock(err) {
   return code ? { code, retryAt: null } : block;
 }
 
-export async function quotaAvailable() {
-  return (await query("SELECT 1 FROM ai_quota WHERE provider='gemini' AND ((reason IS NULL AND retryat IS NULL) OR retryat<=now())")).rowCount > 0;
+export async function quotaStatus() {
+  const { rows: [state] } = await query("SELECT reason, retryat, retryat<=now() AS expired FROM ai_quota WHERE provider='gemini'");
+  if (!state) return { available: false, code: 'AI_QUOTA_STORE_UNAVAILABLE', retryAt: null };
+  if (state.expired || (!state.reason && !state.retryat)) return { available: true, code: null, retryAt: null };
+  return { available: false, code: state.reason ?? 'AI_RATE_LIMITED', retryAt: state.retryat?.toISOString() ?? null };
 }
 
 export async function guardedRead(read) {
