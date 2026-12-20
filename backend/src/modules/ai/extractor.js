@@ -2,8 +2,8 @@ import { createQuotaGuard } from './quota.js'
 import { GoogleGenAI } from '@google/genai'
 import { z } from 'zod'
 import { Extraction, EXTRACTION_INSTRUCTIONS, parts } from './schema.js'
+import { geminiSettings } from './settings.js'
 
-const DEFAULT_TIMEOUT_MS = 8_000
 const inputSchema = z.string().trim().min(1).max(10_000)
 export { Extraction, parts };
 let extractor
@@ -14,14 +14,16 @@ let extractor
  * startup after environment configuration has been loaded, then reuse the
  * returned function for every draft request.
  */
-export function createGeminiExtractor({
-  client: suppliedClient,
-  quotaGuard: suppliedGuard,
-  apiKey = process.env.GEMINI_API_KEY,
-  model = process.env.AI_MODEL,
-  instructions = EXTRACTION_INSTRUCTIONS,
-  timeoutMs = Number(process.env.AI_TIMEOUT_MS || DEFAULT_TIMEOUT_MS)
-} = {}) {
+export function createGeminiExtractor(options = {}) {
+  const defaults = geminiSettings()
+  const {
+    client: suppliedClient,
+    quotaGuard: suppliedGuard,
+    apiKey = defaults.apiKey,
+    model = defaults.model,
+    instructions = EXTRACTION_INSTRUCTIONS,
+    timeoutMs = defaults.timeoutMs
+  } = options
 
   if (!apiKey || !model || !instructions) throw new Error('AI_CONFIG_REQUIRED')
   if (!Number.isFinite(timeoutMs) || timeoutMs < 1) throw new Error('AI_CONFIG_INVALID')

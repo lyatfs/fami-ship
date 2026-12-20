@@ -17,7 +17,7 @@ npm ci
 npm run dev
 ```
 
-Trước khi đăng nhập, khởi động PostgreSQL và backend theo [hướng dẫn backend](backend/README.md). Với cơ sở dữ liệu mới, chạy `npm run db:bootstrap` trong `backend/` để tạo duy nhất một quản trị viên. Lệnh in mật khẩu ngẫu nhiên một lần; các tài khoản còn lại được quản trị viên tạo trong mục **Tài khoản** với mật khẩu riêng.
+Khi chạy hoàn toàn trên máy mình, khởi động PostgreSQL và backend theo [hướng dẫn backend](backend/README.md). Với cơ sở dữ liệu mới, chạy `npm run db:bootstrap` trong `backend/` để tạo duy nhất một quản trị viên. Lệnh in mật khẩu ngẫu nhiên một lần. Quản trị viên tạo các tài khoản còn lại trong mục **Tài khoản**.
 
 Mở `http://127.0.0.1:4173` và nhập tên đăng nhập, mật khẩu. Vite chuyển các yêu cầu `/api` đến backend ở cổng 3300. Tài khoản, danh mục, vận đơn, kiện, nhiệm vụ vận hành, COD và đối soát đều được lưu trong PostgreSQL. Với DB mới, quản trị viên tạo Shop, kho, vùng, tuyến và phương tiện ở **Phạm vi dữ liệu**, rồi tạo tài khoản nghiệp vụ ở **Tài khoản**.
 
@@ -32,6 +32,21 @@ npm run preview
 Các kế hoạch, báo cáo review và log cũ trong `docs/superpowers/plans/` giữ đường dẫn tại thời điểm ghi nhận; tệp kiểm thử hiện nằm trong `tests/`.
 
 Các sửa sau kiểm tra độc lập ngày 14/12/2026: lấy hàng có kết quả từng kiện và phân công lấy lại phần thiếu; kho nguồn/nhân viên được kiểm theo vùng và tình trạng hoạt động; sửa địa chỉ đồng bộ tỉnh/quận; Shop có thể hủy sau phân công nhưng trước lấy. Phiếu chờ kiểm tra phân biệt ghi chú với kết luận, Quản lý xử lý sai lệch theo quyền; hoàn qua trung chuyển có thao tác phân loại và hỗ trợ bên nhận `SHOP/SENDER`. Mã vẫn duy nhất qua mốc 999; thay đổi trạng thái tổng hợp vận đơn có lịch sử riêng. Xem [kết quả kiểm tra và bằng chứng hồi quy](docs/kiem-tra-doc-lap.md).
+
+## Dùng backend FAMI Ship của nhóm
+
+Nếu nhóm có sẵn trang web FAMI Ship, hãy mở trang đó và đăng nhập. Chỉ máy chạy backend cần cấu hình [khóa Gemini](backend/docs/api.md#trợ-lý-điền-vận-đơn).
+
+Nếu muốn chạy giao diện trên máy mình và dùng backend chung, thay địa chỉ ví dụ bên dưới bằng địa chỉ HTTPS của backend FAMI Ship do nhóm cung cấp. Chạy ở thư mục gốc sau khi cài các gói bằng `npm ci`.
+
+```powershell
+$env:FAMI_API_TARGET = 'https://fami.example.org/api'
+npm run dev
+```
+
+Mở `http://127.0.0.1:4174` và đăng nhập bằng tài khoản trên máy chủ chung. Vite chuyển **toàn bộ yêu cầu API** đến máy chủ này, gồm đăng nhập, tạo đơn và chatbot. Việc lưu đơn sẽ thay đổi dữ liệu của nhóm. Chỉ dùng máy chủ nhóm tin cậy. Không nhập khóa Gemini vào giao diện hay URL. Địa chỉ `127.0.0.1` luôn chỉ máy đang chạy Vite.
+
+Để quay lại bản local, dừng Vite, chạy `Remove-Item Env:FAMI_API_TARGET` trong cùng cửa sổ PowerShell rồi chạy lại `npm run dev`. Khi đó giao diện dùng cổng 4173 và backend dùng cổng 3300.
 
 ## Phạm vi bản mẫu
 

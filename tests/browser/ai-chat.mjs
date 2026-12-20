@@ -34,12 +34,10 @@ const ai = {
 };
 const api = createApp({ ai }).listen(0, '127.0.0.1');
 await once(api, 'listening');
-const vite = await createServer({
-  configFile: false,
-  root: 'dist',
-  publicDir: false,
-  server: { host: '127.0.0.1', port: 0, proxy: { '/api/': `http://127.0.0.1:${api.address().port}` } },
-});
+// Exercise the same proxy as the shared backend, always on the disposable API.
+process.env.FAMI_API_TARGET = `http://127.0.0.1:${api.address().port}/api`;
+const vite = await createServer({ server: { port: 0 } });
+assert.equal(vite.config.server.proxy['/api/'].target, new URL(process.env.FAMI_API_TARGET).origin);
 await vite.listen();
 let browser;
 try {
