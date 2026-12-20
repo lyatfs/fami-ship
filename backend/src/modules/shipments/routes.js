@@ -2,7 +2,7 @@ import { query } from '../../db.js';
 import { securedRouter, requirePage } from '../../middleware/auth.js';
 import { action } from '../../lib/action.js';
 import { parseListQuery } from '../../lib/list.js';
-import { estimateShipment, listShipments, getShipment, createShipment, editShipment, cancelShipment, listParcels, getParcel } from './service.js';
+import { estimateShipment, listShipments, getShipment, createShipment, requireActiveShop, replayShipment, editShipment, cancelShipment, listParcels, getParcel } from './service.js';
 
 const db = { query };
 export const shipmentRoutes = securedRouter();
@@ -16,7 +16,13 @@ shipmentRoutes.get('/shipments/:code', async (req, res) => {
 shipmentRoutes.post('/shipments/quote', requirePage('shipments'), (req, res) => {
   res.json({ data: estimateShipment(req.user, req.body ?? {}) });
 });
-shipmentRoutes.post('/shipments', action('createShipment', createShipment));
+shipmentRoutes.post('/shipments', requirePage('shipments'), (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+}, action('createShipment', createShipment, {
+  idempotent: true, authorize: requireActiveShop, replay: replayShipment,
+  storedResponse: out => ({ shipmentcode: out.entity }),
+}));
 shipmentRoutes.patch('/shipments/:code', action('editShipment', editShipment));
 shipmentRoutes.post('/shipments/:code/cancel', action('cancelShipment', cancelShipment));
 

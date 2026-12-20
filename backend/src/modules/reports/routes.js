@@ -12,7 +12,9 @@ const str = v => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 export const reportRoutes = securedRouter();
 
 reportRoutes.get('/workspace', async (req, res) => {
-  res.json({ data: await workspaceFor(db, req.user, req.query) });
+  const data = await workspaceFor(db, req.user, req.query);
+  data.features = { aiShipment: await req.app.locals.canDraftShipment(req.user) };
+  res.set('Cache-Control', 'no-store').json({ data });
 });
 
 reportRoutes.get('/dashboard', requirePage('overview'), async (req, res) => {

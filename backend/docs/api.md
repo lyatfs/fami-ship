@@ -33,6 +33,52 @@ Xem [hướng dẫn cước, KPI, phân trang và thanh toán mô phỏng](opera
 | PUT | `/shops/:code` | ADMIN: tạo hoặc cập nhật Shop |
 | PUT | `/facilities/:code`, `/service-areas/:code`, `/routes/:code`, `/vehicles/:code` | ADMIN hoặc DISPATCH trong phạm vi: tạo/cập nhật danh mục |
 
+## Trợ lý điền vận đơn
+
+`GET /workspace` giữ nguyên dữ liệu nghiệp vụ và phân trang. `data.features.aiShipment` cho biết trợ lý có sẵn cho Shop hiện tại hay không. Chỉ Shop đang hoạt động và có quyền `shipments` mới dùng được.
+
+`POST /ai/shipment-draft` chỉ nhận JSON `{ "text": "..." }` với 1–1.000 ký tự sau khi bỏ khoảng trắng hai đầu. Không gửi mã shop hoặc khóa chống trùng. API không tạo vận đơn. Đọc `data` theo mẫu sau.
+
+```json
+{
+  "data": {
+    "version": 1,
+    "status": "DRAFT",
+    "fields": { "receivername": "An", "parceldescription": "1 áo", "weight": 0.5 },
+    "issues": [{ "field": "codamount", "code": "COD_UNKNOWN", "message": "Xác nhận số đồng thu hộ hoặc chọn Không thu hộ." }]
+  }
+}
+```
+
+- Chỉ gán các ô chưa sửa có mặt trong `fields`. Tiền tính bằng đồng, cân nặng bằng kg, kích thước bằng cm. Mã và số điện thoại là chuỗi. `districtChoices` nếu có nằm cạnh `fields`, gồm tối đa ba mục `{ code, name }` để người dùng chọn.
+- `SPLIT_REQUIRED` và `UNSUPPORTED` trả `fields: {}`. Hiện thông báo trong `issues` rồi cho nhập lại hoặc nhập tay. Không tự gửi lại khi hủy hoặc lỗi.
+- 401, 403, 404 và 409 lần lượt chỉ mất phiên, thiếu quyền, thiếu liên kết và shop ngừng hoạt động. 422 báo câu sai. 429 có `Retry-After` theo giây. 502 báo kết quả không hợp lệ, 503 báo tắt AI, hết hạn mức hoặc dịch vụ gián đoạn, 504 báo quá thời gian. Mọi trường hợp vẫn có thể mở form thủ công theo quyền hiện hành.
+
+### Chạy thử trong thư mục backend
+
+Chạy `npm ci` và `npm run db:migrate` trên DB phát triển. Đặt `AI_SHIPMENT_ENABLED=true`, `AI_PROVIDER=fake` trong cấu hình server rồi khởi động lại. Dùng dữ liệu hư cấu và tài khoản shop thử. Chế độ giả lập có bốn câu để kiểm tra.
+
+| Câu | Kết quả |
+| --- | --- |
+| Gửi cho Nguyễn Văn An, 0987654321, 175 Ngõ Quỳnh, Hà Nội, 2 chiếc áo, nặng 500g, thu hộ 450k. | 8 ô khi danh mục có Hà Nội, thiếu khu vực |
+| Gửi An 1 áo, giá 450k, nặng 500g | 3 ô, hỏi COD |
+| Gửi An và Bình ở hai địa chỉ | SPLIT_REQUIRED |
+| Thử quá thời gian | 504 |
+
+Mặc định tắt AI. Với `AI_PROVIDER=gemini`, chỉ cấp `GEMINI_API_KEY` cho backend. Thiếu khóa sẽ tắt trợ lý. Tên và địa chỉ vẫn có thể gửi đến nhà cung cấp sau khi che số. Chỉ dùng dữ liệu hư cấu khi thử. `AI_MODEL` và `AI_TIMEOUT_MS` được đọc khi khởi động. Hạn mức mỗi tiến trình mặc định là 10 lượt/phút/người và 30 lượt/phút/shop.
+
+Tất cả tiến trình dùng chung DB chỉ xử lý một lượt Gemini tại một thời điểm. Khi bận, API trả 429. Khi xác nhận hết quota ngày hoặc credits, bảng `ai_quota` giữ lý do và thời điểm khóa. Chỉ sau khi người vận hành xác nhận đã có lại hạn mức mới chạy `UPDATE ai_quota SET reason=NULL, blockedat=NULL WHERE provider='gemini'`. Không tự nạp tiền hoặc đổi khóa.
+
+### Xác nhận và gửi lại
+
+Chỉ gọi `POST /shipments` sau khi shop xác nhận 19 ô bắt buộc. Tạo `Idempotency-Key` mới cho lần xác nhận đầu, nên dùng UUID. Khi mất phản hồi, gửi lại cùng khóa và bản sao JSON giữ nguyên kiểu và thứ tự khóa. Không gửi khóa thì không có bảo đảm chống trùng. Hiện khóa có hiệu lực khi bản ghi còn trong DB, chưa có lịch dọn.
+
+Cùng người, khóa và dữ liệu trả 201 với chi tiết hiện tại sau khi kiểm lại quyền và shop. Đổi nội dung trả 409. Đổi phạm vi shop có thể trả 404. Chỉ mã vận đơn được lưu trong phản hồi chống trùng. Mã đơn ngoài phải duy nhất trong shop nếu có.
+
+Khi lưu, nhập đủ cả hai cặp mã tỉnh và khu vực. Hệ thống kiểm vùng lấy và giao đang hoạt động. Nếu chỉ có dữ liệu cấp tỉnh, nhập tay mã khu vực đã kiểm tra. COD và khai giá phải có giá trị nguyên không âm, kể cả 0. Khối lượng tối thiểu 0,01 kg theo bước 0,01. Kích thước là số nguyên dương theo cm.
+
+Chạy `npm test` trong backend với `TEST_DATABASE_URL` trỏ tới DB riêng có tên kết thúc bằng `_test` và khác tên DB chính. Bộ test xóa lược đồ public của DB kiểm thử.
+
 ## Đọc dữ liệu nghiệp vụ
 
 | Method | Path | Trang | Ghi chú |
@@ -62,7 +108,7 @@ Thân yêu cầu dùng đúng tên trường payload của app. Mã trên đư�
 | `perform()` action | Method & path | Vai trò | Thân yêu cầu |
 | --- | --- | --- | --- |
 | estimateShipment | POST `/shipments/quote` | SHOP | Mã hai tỉnh, trọng lượng (kg), ba chiều (cm). Chỉ báo giá |
-| createShipment | POST `/shipments` | SHOP | sendername/phone/address/provincecode/districtcode, receivername/phone/address/provincecode/districtcode, pickupaddress, deliveryaddress, parceldescription, weight, length, width, height, codamount, declaredvalue, externalordercode?, shippingfeepayer? |
+| createShipment | POST `/shipments` (idem) | SHOP | sendername, senderphone, senderaddress, senderprovincecode, senderdistrictcode, receivername, receiverphone, receiveraddress, receiverprovincecode, receiverdistrictcode, pickupaddress, deliveryaddress, parceldescription, weight, length, width, height, codamount, declaredvalue, ordersource?, externalordercode?, shippingfeepayer? |
 | editShipment | PATCH `/shipments/:code` | SHOP | receivername, receiverphone, receiveraddress, receiverprovincecode, receiverdistrictcode, deliveryaddress |
 | cancelShipment | POST `/shipments/:code/cancel` | SHOP | — |
 | createPickup | POST `/pickup-tasks` | DISPATCH | shipmentcode, assignedusercode, sourcefacilitycode, scheduledpickuptime? |

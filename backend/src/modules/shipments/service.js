@@ -4,7 +4,8 @@ import { conflict, invalid, notFound } from '../../lib/errors.js';
 import { nextCode, vnStamp } from '../../lib/codes.js';
 import { parcelScope } from '../../lib/scope.js';
 import { setParcelStatus, track } from '../../lib/events.js';
-import { paged, positive, text } from '../../lib/list.js';
+import { paged, text } from '../../lib/list.js';
+import { checkArea } from './areas.js';
 
 const REQUIRED = ['sendername', 'senderphone', 'senderaddress', 'senderprovincecode', 'senderdistrictcode',
   'receivername', 'receiverphone', 'receiveraddress', 'receiverprovincecode', 'receiverdistrictcode',
@@ -64,17 +65,46 @@ export function estimateShipment(user, p) {
   }]);
 }
 
-export async function createShipment({ client, user, body: p }) {
+export async function requireActiveShop(client, user) {
   requireRole(user, ['SHOP']);
   const shopcode = user.shops[0];
   if (!shopcode) throw notFound('Tài khoản chưa được liên kết Shop.');
-  if (!(await client.query(`SELECT 1 FROM shops WHERE shopcode=$1 AND cooperationstatus='ACTIVE'`, [shopcode])).rowCount)
-    throw conflict('Shop chưa hoạt động.');
-  for (const field of REQUIRED) if (!text(p[field])) throw invalid(`Vui lòng nhập ${field}.`);
+  const { rows } = await client.query(`SELECT cooperationstatus FROM shops JOIN user_shops USING (shopcode)
+    WHERE shopcode=$1 AND usercode=$2 AND linkstatus='ACTIVE' FOR SHARE`, [shopcode, user.usercode]);
+  if (!rows[0]) throw notFound('Tài khoản chưa được liên kết Shop.');
+  if (rows[0].cooperationstatus !== 'ACTIVE') throw conflict('Shop ngừng hoạt động.');
+}
+
+async function createdShipment(client, user, shipmentcode) {
+  const data = await getShipment(client, user, shipmentcode);
+  if (data.shopcode !== user.shops[0]) throw notFound();
+  return { data, message: `Đã tạo vận đơn ${shipmentcode}.` };
+}
+
+export function replayShipment(client, user, { shipmentcode }) {
+  return createdShipment(client, user, shipmentcode);
+}
+
+function formNumber(value, field, min, max, pattern = /^\d+$/) {
+  if (!['string', 'number'].includes(typeof value) || !pattern.test(String(value)) || Number(value) < min || Number(value) > max)
+    throw invalid(`Giá trị ${field} không hợp lệ.`);
+  return Number(value);
+}
+
+export async function createShipment({ client, user, body: p }) {
+  requireRole(user, ['SHOP']);
+  const shopcode = user.shops[0];
+  for (const field of REQUIRED) if (typeof p[field] !== 'string' || !text(p[field])) throw invalid(`Vui lòng nhập ${field}.`);
   for (const field of ['senderphone', 'receiverphone']) if (!PHONE.test(String(p[field]))) throw invalid(`${field} phải có 10 chữ số và bắt đầu bằng 0.`);
-  for (const field of ['weight', 'length', 'width', 'height']) positive(p[field], field);
-  const codamount = positive(p.codamount ?? 0, 'COD', true);
-  const declaredvalue = positive(p.declaredvalue ?? 0, 'Giá trị khai báo', true);
+  formNumber(p.weight, 'weight', 0.01, 99999999.99, /^\d+(?:\.\d{1,2})?$/);
+  for (const field of ['length', 'width', 'height']) formNumber(p[field], field, 1, 99999999);
+  const codamount = formNumber(p.codamount, 'COD', 0, Number.MAX_SAFE_INTEGER);
+  const declaredvalue = formNumber(p.declaredvalue, 'Giá trị khai báo', 0, Number.MAX_SAFE_INTEGER);
+  if (p.shippingfeepayer !== undefined && !['SHOP', 'RECEIVER'].includes(p.shippingfeepayer)) throw invalid('Bên trả phí không hợp lệ.');
+  const senderprovince = text(p.senderprovincecode);
+  const receiverprovince = text(p.receiverprovincecode);
+  await checkArea(client, senderprovince, text(p.senderdistrictcode), 'PICKUP');
+  await checkArea(client, receiverprovince, text(p.receiverdistrictcode), 'DELIVERY');
   const externalordercode = text(p.externalordercode);
   if (externalordercode && (await client.query('SELECT 1 FROM shipments WHERE shopcode = $1 AND externalordercode = $2', [shopcode, externalordercode])).rowCount)
     throw conflict('Mã đơn ngoài đã tồn tại trong Shop này.');
@@ -83,8 +113,6 @@ export async function createShipment({ client, user, body: p }) {
   const stamp = vnStamp();
   const shipmentcode = await nextCode(client, 'shipments', 'shipmentcode', `VD${stamp}`);
   const parcelcode = await nextCode(client, 'parcels', 'parcelcode', `K${stamp}`);
-  const senderprovince = text(p.senderprovincecode);
-  const receiverprovince = text(p.receiverprovincecode);
   await client.query(`INSERT INTO shipments (shipmentcode, shopcode, createddate, ordersource, externalordercode, sendername, senderphone, senderaddress,
     senderprovincecode, senderdistrictcode, receivername, receiverphone, receiveraddress, receiverprovincecode, receiverdistrictcode, pickupaddress,
     deliveryaddress, pickupprovincecode, pickupdistrictcode, deliveryprovincecode, deliverydistrictcode, shippingfeepayer, codamount, declaredvalue, shipmentstatus)
@@ -96,7 +124,7 @@ export async function createShipment({ client, user, body: p }) {
     VALUES ($1,$2,$3,$4,$5,$6,$7,'NORMAL','CREATED')`, [parcelcode, shipmentcode, text(p.parceldescription), Number(p.weight), Number(p.length), Number(p.width), Number(p.height)]);
   await priceShipment(client, shipmentcode, { initial: true });
   await track(client, { shipmentcode, parcelcode, newstatus: 'CREATED', usercode: user.usercode, note: 'Đã tạo vận đơn' });
-  return { status: 201, data: await getShipment(client, user, shipmentcode), entity: shipmentcode, message: `Đã tạo vận đơn ${shipmentcode}.` };
+  return { status: 201, entity: shipmentcode, ...await createdShipment(client, user, shipmentcode) };
 }
 
 export async function editShipment({ client, user, params, body: p }) {

@@ -1,7 +1,13 @@
 import 'dotenv/config';
-if (!process.env.TEST_DATABASE_URL || !/^\/[a-zA-Z0-9_]+_test$/.test(new URL(process.env.TEST_DATABASE_URL).pathname))
-  throw new Error('Cần TEST_DATABASE_URL riêng với tên database kết thúc bằng _test.');
-process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+const testUrl = new URL(process.env.TEST_DATABASE_URL || 'postgres://localhost/');
+const mainUrl = new URL(process.env.DATABASE_URL || 'postgres://fami:fami@localhost:5433/fami_ship');
+if (!/^\/[a-zA-Z0-9_]+_test$/.test(testUrl.pathname) || testUrl.pathname === mainUrl.pathname || testUrl.search) {
+  throw new Error('TEST_DATABASE_URL phải trỏ đến DB riêng có đuôi _test, được phép xóa dữ liệu.');
+}
+process.env.DATABASE_URL = testUrl.href;
+process.env.AI_SHIPMENT_ENABLED = 'false';
+process.env.AI_PROVIDER = 'fake';
+delete process.env.GEMINI_API_KEY;
 process.env.PAYOUT_PROVIDER = 'sandbox';
 process.env.PAYOUT_SANDBOX_RESULT = 'SUCCEEDED';
 delete process.env.PAYOUT_SANDBOX_LOOKUP_RESULT;
@@ -35,6 +41,8 @@ export async function resetDb({ seed = true } = {}) {
   const target = new URL(process.env.TEST_DATABASE_URL).pathname.slice(1);
   const actual = (await pool.query('SELECT current_database() AS name')).rows[0].name;
   if (actual !== target || !actual.endsWith('_test')) throw new Error('Kết nối không trỏ tới đúng database kiểm thử.');
+
+  if (pool.options.connectionString !== testUrl.href) throw new Error('Kết nối hiện tại không phải DB kiểm thử.');
   const { reset } = await import('../scripts/reset.js');
   await reset({ seed });
 }
