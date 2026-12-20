@@ -1,0 +1,40 @@
+# Free-only deployment. DATABASE_URL must come from a Neon Free project.
+# Do not add a payment method or upgrade plans for this team deployment.
+services:
+  - type: web
+    name: fami-ship-team-api
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: sangggg
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: sh -c "node scripts/migrate.js && exec node src/server.js"
+    healthCheckPath: /api/health
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: "3300"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: AI_SHIPMENT_ENABLED
+        value: "true"
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: AI_TIMEOUT_MS
+        value: "30000"
+      - key: AI_USER_RPM
+        value: "10"
+      - key: AI_SHOP_RPM
+        value: "30"

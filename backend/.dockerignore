@@ -1,0 +1,12 @@
+*
+!package.json
+!package-lock.json
+!src/
+!src/**
+!scripts/
+!scripts/migrate.js
+!scripts/bootstrap-admin.js
+!migrations/
+!migrations/**
+!seed/
+!seed/**
