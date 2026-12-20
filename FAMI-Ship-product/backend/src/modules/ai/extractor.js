@@ -1,0 +1,91 @@
+import { createQuotaGuard } from './quota.js'
+import { GoogleGenAI } from '@google/genai'
+import { z } from 'zod'
+import { Extraction, EXTRACTION_INSTRUCTIONS } from './schema.js'
+
+const DEFAULT_TIMEOUT_MS = 8_000
+const inputSchema = z.string().trim().min(1).max(10_000)
+const fragmentFields = [
+  'receiverName', 'phoneRef', 'addressText', 'provinceText', 'districtText',
+  'goodsText', 'weightText', 'dimensionsText', 'codText', 'declaredText', 'feePayerText'
+]
+let extractor
+
+
+/**
+ * Initialize the Gemini reader once per server process. Call during backend
+ * startup after environment configuration has been loaded, then reuse the
+ * returned function for every draft request.
+ */
+export function createGeminiExtractor({
+  client: suppliedClient,
+  quotaGuard: suppliedGuard,
+  apiKey = process.env.GEMINI_API_KEY,
+  model = process.env.AI_MODEL,
+  instructions = EXTRACTION_INSTRUCTIONS,
+  timeoutMs = Number(process.env.AI_TIMEOUT_MS || DEFAULT_TIMEOUT_MS)
+} = {}) {
+
+  if (!apiKey || !model || !instructions) throw new Error('AI_CONFIG_REQUIRED')
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1) throw new Error('AI_CONFIG_INVALID')
+
+  const quotaGuard = suppliedGuard ?? createQuotaGuard({ path: process.env.AI_QUOTA_STATE_PATH })
+  const client = suppliedClient ?? new GoogleGenAI({
+    apiKey,
+    vertexai: false,
+    httpOptions: { timeout: timeoutMs, retryOptions: { attempts: 1 } }
+  })
+  const responseJsonSchema = z.toJSONSchema(Extraction, { target: 'draft-7' })
+  delete responseJsonSchema.$schema
+
+  const extractor = async function extract(maskedText, signal) {
+
+    signal?.throwIfAborted()
+    const text = inputSchema.parse(maskedText)
+    const result = await quotaGuard.run(() => client.models.generateContent({
+      model, contents: text,
+      config: { systemInstruction: instructions, responseMimeType: 'application/json', responseJsonSchema, abortSignal: signal }
+    }))
+    if (result.candidates?.[0]?.finishReason !== 'STOP' || !result.text?.trim()) {
+      throw new Error('AI_NO_USABLE_OUTPUT')
+    }
+
+    let raw
+    try {
+      raw = Extraction.parse(JSON.parse(result.text))
+    } catch {
+      throw new Error('AI_INVALID_OUTPUT')
+    }
+
+    for (const key of fragmentFields) {
+      const value = raw[key]
+      if (value !== null && (!value.trim() || !text.includes(value))) {
+        throw new Error('UNSUPPORTED_FRAGMENT')
+      }
+    }
+
+    if (raw.intent !== 'CREATE_ONE' && fragmentFields.some(key => raw[key] !== null)) {
+      throw new Error('AI_INVALID_OUTPUT')
+    }
+
+    return raw
+  }
+
+  extractor.quotaStatus = () => quotaGuard.status()
+  return extractor
+}
+
+/** Reuse the process-wide reader, initializing it lazily if startup did not. */
+export function getGeminiExtractor() {
+  return initializeGeminiExtractor()
+}
+
+/** Async status; expose only through an authenticated backend route. */
+export function getGeminiQuotaState() {
+  if (!extractor) throw new Error('AI_CONFIG_REQUIRED')
+  return extractor.quotaStatus()
+}
+export function initializeGeminiExtractor(options) {
+  if (!extractor) extractor = createGeminiExtractor(options)
+  return extractor
+}
