@@ -36,12 +36,12 @@ export function classifyQuota(error, now = Date.now()) {
   const seconds = typeof retry === 'string' && /^\d+(?:\.\d+)?s$/.test(retry) ? Number(retry.slice(0,-1)) : Number(retry?.seconds);
   return {code:'AI_RATE_LIMITED',retryAt:new Date(now + Math.max(60000,(Number.isFinite(seconds)?seconds:0)*1000)).toISOString()};
 }
-// One configured Google project per deployment/database. Every worker shares this row.
+// Each credential fingerprint has a shared row across accounts/workers. Legacy server mode uses gemini.
 // Only short SQL statements surround the network call; no held connection or transaction.
-export function createQuotaGuard({ db = {query}, now = Date.now, leaseMs = 90000 } = {}) {
+export function createQuotaGuard({ db = {query}, now = Date.now, leaseMs = 90000, scope = 'gemini' } = {}) {
   async function status() {
     let row;
-    try { row=(await db.query("SELECT * FROM ai_quota WHERE provider='gemini'")).rows[0]; }
+    try { row=(await db.query("SELECT * FROM ai_quota WHERE provider=$1",[scope])).rows[0]; }
     catch { throw quotaError('AI_QUOTA_STORE_UNAVAILABLE'); }
     if (!row) throw quotaError('AI_QUOTA_STORE_UNAVAILABLE');
     const blocked = row.reason && (!row.retryat || +new Date(row.retryat)>now());
@@ -53,7 +53,7 @@ export function createQuotaGuard({ db = {query}, now = Date.now, leaseMs = 90000
     const owner=randomUUID();
     let claimed;
     try { claimed=await db.query(`UPDATE ai_quota SET leaseowner=$1, leaseuntil=now()+($2*interval '1 millisecond'), reason=NULL, retryat=NULL, blockedat=NULL
-      WHERE provider='gemini' AND (reason IS NULL OR retryat<=now()) AND (leaseuntil IS NULL OR leaseuntil<=now()) RETURNING provider`,[owner,leaseMs]); }
+      WHERE provider=$3 AND (reason IS NULL OR retryat<=now()) AND (leaseuntil IS NULL OR leaseuntil<=now()) RETURNING provider`,[owner,leaseMs,scope]); }
     catch { throw quotaError('AI_QUOTA_STORE_UNAVAILABLE'); }
     if (!claimed.rowCount) { const s=await status(); throw quotaError(s.code || 'AI_QUOTA_BUSY',s.retryAt); }
     let value, failure, block;
@@ -64,9 +64,9 @@ export function createQuotaGuard({ db = {query}, now = Date.now, leaseMs = 90000
         await db.query(`UPDATE ai_quota SET reason=$1,retryat=$2,blockedat=now(),
           leaseowner=CASE WHEN leaseowner=$3 THEN NULL ELSE leaseowner END,
           leaseuntil=CASE WHEN leaseowner=$3 THEN NULL ELSE leaseuntil END
-          WHERE provider='gemini' AND (reason IS NULL OR reason<>'AI_CREDITS_EXHAUSTED')
-          AND NOT (coalesce(reason,'')='AI_QUOTA_EXHAUSTED' AND $1='AI_RATE_LIMITED')`,[block.code,block.retryAt,owner]);
-      } else await db.query("UPDATE ai_quota SET leaseowner=NULL,leaseuntil=NULL WHERE provider='gemini' AND leaseowner=$1",[owner]);
+          WHERE provider=$4 AND (reason IS NULL OR reason<>'AI_CREDITS_EXHAUSTED')
+          AND NOT (coalesce(reason,'')='AI_QUOTA_EXHAUSTED' AND $1='AI_RATE_LIMITED')`,[block.code,block.retryAt,owner,scope]);
+      } else await db.query("UPDATE ai_quota SET leaseowner=NULL,leaseuntil=NULL WHERE provider=$2 AND leaseowner=$1",[owner,scope]);
     } catch { throw quotaError('AI_QUOTA_STORE_UNAVAILABLE'); }
     if (block) throw quotaError(block.code,block.retryAt);
     if (failure) throw failure;

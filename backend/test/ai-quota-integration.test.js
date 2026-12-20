@@ -4,7 +4,7 @@ import {api,login,resetDb} from './helpers.js';
 import {pool} from '../src/db.js';
 import {classifyQuota,nextPacificMidnight,createQuotaGuard} from '../src/modules/ai/quota.js';
 let token;
-const ai={enabled:true,provider:'gemini',userRpm:100,shopRpm:100,timeoutMs:1000};
+const ai={keyMode:'server',enabled:true,provider:'gemini',userRpm:100,shopRpm:100,timeoutMs:1000};
 const draft={status:'DRAFT',fields:{receivername:'An'},issues:[]};
 const send=app=>app.post('/api/ai/shipment-draft').set('Authorization','Bearer '+token).send({text:'Gửi An'});
 const status=app=>app.get('/api/ai/status').set('Authorization','Bearer '+token);

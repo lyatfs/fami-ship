@@ -1,5 +1,9 @@
 # FAMI Ship
 
+## AI với khóa Gemini riêng cho từng người
+
+Chạy local, mở pet bằng tài khoản SHOP, nhập khóa Gemini và bấm Lưu khóa. Backend lưu mã hóa theo tài khoản, dùng lại sau khi khởi động lại. Xem [hướng dẫn cấu hình và chạy cho cả nhóm](backend/docs/ai/KHOA_RIENG_VA_CHAY_LOCAL.md). Thành viên mới chạy `npm run ai:setup` trong backend, tạo/migrate database rồi chạy backend và Vite.
+
 Bản web một trang dựng theo tài liệu `NELMS_Dac_ta_he_thong_va_huong_dan_xay_dung_UI.md`. Có các vai trò Shop, Nhân viên lấy hàng, Nhân viên kho, Điều phối, Shipper, Kế toán, Quản lý, Quản trị và trang tra cứu công khai.
 
 ## Bản giao diện đang dùng

@@ -44,6 +44,9 @@ export async function buildDraft(result) {
 export function draftError(err, res, timedOut) {
   if (err instanceof AppError) throw err;
   const code = err.code || err.message;
+  if ([400,401,403].includes(Number(err.status))) {
+    throw Object.assign(new AppError(422, 'Gemini từ chối yêu cầu. Kiểm tra API key, quyền truy cập và model; bạn có thể thay khóa trong chatbot.'), {code:'AI_PROVIDER_REJECTED',manualEntryAllowed:true});
+  }
   if (timedOut || err.name === 'TimeoutError' || code === 'AI_TIMEOUT' || err.status === 504) {
     throw new AppError(504, 'Chưa đọc được câu nhập. Bạn có thể nhập tay hoặc thử lại.');
   }

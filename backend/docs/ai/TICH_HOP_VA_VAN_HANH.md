@@ -1,3 +1,5 @@
+> Cấu hình nhóm hiện tại: mỗi tài khoản nhập key riêng trong chatbot. Xem [hướng dẫn chạy local và lưu key riêng](KHOA_RIENG_VA_CHAY_LOCAL.md). Các hướng dẫn GEMINI_API_KEY bên dưới áp dụng cho chế độ AI_KEY_MODE=server.
+
 # Tích hợp AI tạo vận đơn
 
 ## Mã nguồn chạy chính

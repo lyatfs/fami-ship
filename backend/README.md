@@ -1,5 +1,9 @@
 # FAMI Ship Backend
 
+## AI với khóa Gemini riêng cho từng người
+
+Chạy local, mở pet bằng tài khoản SHOP, nhập khóa Gemini và bấm Lưu khóa. Backend lưu mã hóa theo tài khoản, dùng lại sau khi khởi động lại. Xem [hướng dẫn cấu hình và chạy cho cả nhóm](docs/ai/KHOA_RIENG_VA_CHAY_LOCAL.md). Thành viên mới chạy `npm run ai:setup` trong backend, tạo/migrate database rồi chạy backend và Vite.
+
 REST API và cơ sở dữ liệu PostgreSQL cho FAMI Ship. Giao diện Vite đọc dữ liệu theo phạm vi tài khoản và ghi nghiệp vụ qua API. Dữ liệu mẫu trong `seed/demo-data.js` chỉ dùng khi chủ động reset cơ sở dữ liệu kiểm thử.
 
 - Node.js + Express 5 + PostgreSQL 16, SQL viết tay (thư mục `migrations/`).

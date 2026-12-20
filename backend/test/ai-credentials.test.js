@@ -1,0 +1,51 @@
+import {test,before,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {api,login,resetDb} from './helpers.js';
+import {pool} from '../src/db.js';
+import {decryptKey,fingerprint} from '../src/modules/ai/credentials.js';
+const secret='1'.repeat(64),keyA='test-key-account-a-1234567890',keyB='test-key-account-b-0987654321';
+const settings={enabled:true,provider:'gemini',keyMode:'user',encryptionKey:secret,userRpm:100,shopRpm:100};
+const seen=[];
+const reader=async(text,signal,key)=>{seen.push(key);return {status:'DRAFT',fields:{receivername:'An'},issues:[]};};
+const app=()=>api({ai:{...settings,readShipment:reader}});
+let an,moc,admin;
+const auth=(request,token=an)=>request.set('Authorization','Bearer '+token);
+const save=(client,key,token=an)=>auth(client.put('/api/ai/credential'),token).send({apiKey:key});
+const draft=(client,token=an)=>auth(client.post('/api/ai/shipment-draft'),token).send({text:'Gửi An'});
+before(async()=>{await resetDb();an=await login('shop.an');moc=await login('shop.moc');admin=await login('quantri');});
+after(()=>pool.end());
+test('credentials require auth, Shop and strict input without echoing secrets',async()=>{
+ await app().put('/api/ai/credential').send({apiKey:keyA}).expect(401);
+ await save(app(),keyA,admin).expect(403);
+ await auth(app().put('/api/ai/credential')).send({apiKey:keyA,usercode:'U999'}).expect(422);
+ await save(app(),'short').expect(422);
+ assert.equal((await auth(app().get('/api/ai/status')).expect(200)).body.data.code,'AI_KEY_REQUIRED');
+ await draft(app()).expect(422);assert.equal(seen.length,0);
+});
+test('encrypted keys bind to owner, survive fresh app and never use server fallback',async()=>{
+ const result=await save(app(),keyA).expect(200);assert.equal(result.body.data.lastFour,keyA.slice(-4));assert.ok(!JSON.stringify(result.body).includes(keyA));
+ const row=(await pool.query('SELECT * FROM ai_user_credentials')).rows[0];
+ assert.ok(!row.encryptedkey.includes(keyA));assert.equal(decryptKey(row.encryptedkey,row.usercode,secret),keyA);
+ assert.throws(()=>decryptKey(row.encryptedkey,'someone-else',secret));assert.throws(()=>decryptKey(row.encryptedkey,row.usercode,'2'.repeat(64)));
+ const status=await auth(app().get('/api/ai/status')).expect(200);assert.equal(status.body.data.available,true);assert.ok(!JSON.stringify(status.body).includes(keyA));
+ await draft(app()).expect(200);assert.equal(seen.at(-1),keyA);
+ assert.equal((await auth(app().get('/api/ai/status'),moc)).body.data.code,'AI_KEY_REQUIRED');await draft(app(),moc).expect(422);
+ await save(app(),keyB,moc).expect(200);await draft(app(),moc).expect(200);assert.equal(seen.at(-1),keyB);
+ await draft(app()).expect(200);assert.equal(seen.at(-1),keyA);
+});
+test('quota isolates keys, shares identical keys and survives delete/resave',async()=>{
+ const exhausted=api({ai:{...settings,readShipment:async()=>{throw Object.assign(new Error('rate limit'),{status:429});}}});
+ await draft(exhausted).expect(429);
+ assert.equal((await auth(app().get('/api/ai/status'))).body.data.code,'AI_RATE_LIMITED');await draft(app(),moc).expect(200);
+ await auth(app().delete('/api/ai/credential')).expect(200);await draft(app()).expect(422);
+ await save(app(),keyA).expect(200);await draft(app()).expect(429);
+ await save(app(),keyA,moc).expect(200);await draft(app(),moc).expect(429);
+ await save(app(),keyB,moc).expect(200);await draft(app(),moc).expect(200);
+ assert.equal((await pool.query('SELECT reason FROM ai_quota WHERE provider=$1',[fingerprint(keyA)])).rows[0].reason,'AI_RATE_LIMITED');
+});
+test('missing encryption config and provider rejection do not reveal secrets',async()=>{
+ const broken=api({ai:{...settings,encryptionKey:'',readShipment:reader}});
+ const saveError=await save(broken,keyB).expect(503);assert.ok(!JSON.stringify(saveError.body).includes(keyB));
+ const rejected=api({ai:{...settings,readShipment:async()=>{throw Object.assign(new Error('provider echoed '+keyB),{status:403});}}});
+ const response=await draft(rejected,moc).expect(422);assert.equal(response.body.error.code,'AI_PROVIDER_REJECTED');assert.ok(!JSON.stringify(response.body).includes(keyB));
+});

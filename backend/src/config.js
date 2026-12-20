@@ -10,6 +10,8 @@ export const config = {
   ai: {
     enabled: process.env.AI_SHIPMENT_ENABLED === 'true',
     provider: process.env.AI_PROVIDER || 'gemini',
+    keyMode: process.env.AI_KEY_MODE || 'user',
+    encryptionKey: process.env.AI_KEY_ENCRYPTION_KEY,
     apiKey: process.env.GEMINI_API_KEY,
     model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
     timeoutMs: Math.max(10000, Math.min(60000, Number(process.env.AI_TIMEOUT_MS) || 30000)),
