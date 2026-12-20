@@ -7,7 +7,7 @@ import { createServer } from 'vite';
 // helpers refuses databases not ending in _test, then points the backend at that DB.
 if (!process.env.TEST_DATABASE_URL)
   throw new Error('Set TEST_DATABASE_URL to an isolated, disposable PostgreSQL database ending in _test.');
-const { resetDb } = await import('../../backend/test/helpers.js');
+const { resetDb, as } = await import('../../backend/test/helpers.js');
 const { pool } = await import('../../backend/src/db.js');
 const { createApp } = await import('../../backend/src/app.js');
 const { createShipmentReader } = await import('../../backend/src/modules/ai/reader.js');
@@ -116,9 +116,29 @@ try {
   assert.equal(await page.locator('.pet-user').count(), 0);
   assert.equal(await page.locator('[name=receivername]').inputValue(), '');
   await page.keyboard.press('Escape');
+  assert.deepEqual(await page.locator('#modal-form [name]').evaluateAll(nodes => nodes.map(n => n.name)), [
+    'receivername', 'receiverphone', 'receiveraddress', 'parceldescription', 'weight', 'codamount',
+  ]);
+  assert.equal(await page.locator('#modal-form [required]').count(), 6);
+  await page.locator('[data-draft-tools] summary').click();
   await page.locator('#draft-text').fill(sample);
   await page.locator('[data-draft]').click();
   await page.waitForFunction(() => document.querySelector('[name=codamount]').value === '450000');
+  await page.locator('#modal [data-close]').first().click();
+  await page.locator('body > .shipment-pet').waitFor();
+  await page.locator('.pet-launcher').click();
+  await send('Gửi An 1 áo, giá 450k, nặng 500g');
+  await page.locator('.pet-warning').filter({hasText:/Số điện thoại người nhận/}).waitFor();
+  await send('0987654321');
+  await page.locator('.pet-warning').filter({hasText:/Địa chỉ giao hàng/}).waitFor();
+  await send('175 Ngõ Quỳnh, Hà Nội');
+  await page.locator('.pet-warning').filter({hasText:/Cần thu hộ/}).waitFor();
+  await send('không thu hộ');
+  await page.locator('.pet-warning').filter({hasText:/Đã đủ 6/}).waitFor();
+  await page.locator('.pet-apply').last().click();
+  assert.equal(await page.locator('[name=receivername]').inputValue(), 'An');
+  assert.equal(await page.locator('[name=receiverphone]').inputValue(), '0987654321');
+  assert.equal(await page.locator('[name=codamount]').inputValue(), '0');
   await page.locator('#modal [data-close]').first().click();
   await page.locator('body > .shipment-pet').waitFor();
   await page.locator('.pet-launcher').click();
@@ -135,19 +155,7 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.pet-apply').length === 2);
   await page.locator('.pet-apply').last().click();
   assert.equal(await page.locator('[name=codamount]').inputValue(), '420000');
-  const values = {
-    sendername: 'Người gửi kiểm thử',
-    senderphone: '0900000000',
-    senderaddress: 'Hà Nội',
-    senderprovincecode: 'HN',
-    senderdistrictcode: 'BD',
-    receiverdistrictcode: 'BD',
-    pickupaddress: 'Hà Nội',
-    length: '30',
-    width: '20',
-    height: '5',
-  };
-  for (const [key, value] of Object.entries(values)) await page.locator(`[name=${key}]`).fill(value);
+  await page.locator('[data-quote]').filter({ hasText: 'Shop trả cước tạm tính' }).waitFor();
   await page.locator('#modal-form button[type=submit]').click();
   await page.waitForURL(/#shipments\//);
   const code = decodeURIComponent(new URL(page.url()).hash.split('/')[1]);
@@ -202,9 +210,41 @@ try {
   await page.goto(vite.resolvedUrls.local[0] + '#shipments');
   await page.getByText(/Chỉ tài khoản Shop được tạo vận đơn/).waitFor();
   assert.equal(await page.locator('[data-modal=createShipment]').count(), 0);
+  await page.locator('[data-logout]').click();
+
+  // Hand the six-field shipment over to the warehouse and measure it from inventory.
+  const { rows: [parcel] } = await pool.query('SELECT parcelcode, length FROM parcels WHERE shipmentcode=$1', [code]);
+  assert.equal(parcel.length, null);
+  const dispatch = await as('dieuphoi');
+  const picker = await as('layhang');
+  const warehouse = await as('kho.hn');
+  const { body: { data: task } } = await dispatch.post('/api/pickup-tasks')
+    .send({ shipmentcode: code, assignedusercode: 'U003', sourcefacilitycode: 'HN01' }).expect(201);
+  const pickup = '/api/pickup-tasks/' + task.pickuptaskcode;
+  await picker.post(pickup + '/result').send({ pickupresult: 'SUCCESS' }).expect(200);
+  await picker.post(pickup + '/handover').expect(200);
+  await warehouse.post('/api/receipts')
+    .send({ parcelcode: parcel.parcelcode, facilitycode: 'HN01', pickuptaskcode: task.pickuptaskcode }).expect(201);
+  await login('kho.hn');
+  await page.waitForLoadState('networkidle');
+  await page.goto(vite.resolvedUrls.local[0] + '#inventory');
+  await page.locator('[data-filter] input[name=query]').fill(parcel.parcelcode);
+  await page.locator('[data-filter] button[type=submit]').click();
+  await page.getByRole('button', { name: 'Nhập kích thước', exact: true }).click();
+  assert.equal(Number(await page.locator('[name=actualweight]').inputValue()), 0.5);
+  for (const [field,value] of Object.entries({actuallength: '50', actualwidth: '20', actualheight: '20'})) {
+    await page.locator(`[name=${field}]`).fill(value);
+  }
+  await screenshot('warehouse-size');
+  await page.locator('#modal-form button[type=submit]').click();
+  await page.locator('#modal[open]').waitFor({ state: 'hidden' });
+  const { rows: [shipment] } = await pool.query(
+    'SELECT estimatedshippingfee,actualshippingfee FROM shipments WHERE shipmentcode=$1', [code]);
+  assert.equal(shipment.estimatedshippingfee, 15000);
+  assert.equal(shipment.actualshippingfee, 24000);
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: login, closed draft isolation, inline and chat drafts, manual COD preserved, confirmation/reload, quota and credit locks, manual fallback, restock, desktop/mobile, roles. No Google calls.',
+    'PASS: six fields, multi-turn chat, draft isolation, manual COD, confirmation/reload, quota, manual fallback, mobile, roles, warehouse measurements and repricing. No Google calls.',
   );
 } finally {
   await browser?.close();

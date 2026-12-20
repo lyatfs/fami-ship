@@ -31,26 +31,30 @@ export function draftValues(draft, edited, currentProvince) {
   return values;
 }
 
+const shopFields = ['receivername', 'receiverphone', 'receiveraddress', 'parceldescription', 'weight', 'codamount'];
+
 export function attachShipmentDraft(dialog, demo, request, refreshQuote) {
   const form = dialog.querySelector('#modal-form');
   const field = name => form.elements.namedItem(name);
-  const initial = Object.fromEntries(allowed.map(name => [name, field(name).value]));
   const edited = new Set();
   const controller = new AbortController();
   const submit = form.querySelector('[type=submit]');
-  // No name on the textarea, so its contents never enter the shipment payload.
   form.querySelector('.form-grid').insertAdjacentHTML('afterbegin', `
-    <div class="field full">
-      <label for="draft-text">Điền từ tin nhắn bằng AI${demo ? ' · Mô phỏng' : ''}</label>
-      <textarea id="draft-text" maxlength="1000" autocomplete="off" aria-describedby="draft-help"
-        placeholder="Gửi An 1 áo, giá 450k, nặng 500g"></textarea>
-      <small id="draft-help">${demo ? 'Dùng câu mẫu để thử. Hệ thống không gọi Gemini.' :
-        'Khi tạo bản nháp, hệ thống che số điện thoại trước khi gửi nội dung gồm tên và địa chỉ đến Gemini.'}</small>
-      <div><button type="button" class="btn small" data-draft>Tạo bản nháp</button></div>
+    <div class="field full" data-draft-tools>
+      <details>
+        <summary>Điền từ tin nhắn${demo ? ' · Mô phỏng' : ''}</summary>
+        <label for="draft-text">Tin nhắn hoặc câu trả lời cho Chopper</label>
+        <textarea id="draft-text" maxlength="1000" autocomplete="off" aria-describedby="draft-help"
+          placeholder="Gửi An 1 áo, giá 450k, nặng 500g"></textarea>
+        <small id="draft-help">${demo ? 'Dùng thông tin mẫu để thử tạo đơn.' :
+          'Hệ thống che số điện thoại trước khi gửi tin nhắn có tên và địa chỉ đến Gemini.'}</small>
+        <div><button type="button" class="btn small" data-draft>Tạo bản nháp</button></div>
+      </details>
       <small data-draft-result role="status"></small>
     </div>`);
   const input = form.querySelector('#draft-text');
-  if (demo === null) input.closest('.field').style.display = 'none';
+  const details = form.querySelector('[data-draft-tools] details');
+  details.hidden = demo === null;
   const button = form.querySelector('[data-draft]');
   const status = form.querySelector('[data-draft-result]');
   dialog.addEventListener('close', () => {
@@ -59,26 +63,53 @@ export function attachShipmentDraft(dialog, demo, request, refreshQuote) {
     input.value = '';
   }, { once: true });
   form.addEventListener('input', e => {
-    const name = e.target.name;
-    if (name) edited.add(name);
-    // Never replace one side of a manually specified delivery address.
-    if (name === 'receiveraddress' || name === 'deliveryaddress') {
-      edited.add('receiveraddress');
-      edited.add('deliveryaddress');
-    }
+    if (e.target.name) edited.add(e.target.name);
   });
+
+  function context() {
+    const fields = {};
+    for (const name of shopFields) {
+      const control = field(name);
+      const value = control.value.trim();
+      if (!value || !control.validity.valid || value.length > 1000) continue;
+      if (name === 'receiverphone' && !/^0\d{9}$/.test(value)) continue;
+      if (['weight', 'codamount'].includes(name)) {
+        if (Number(value) <= 99999999) fields[name] = Number(value);
+      } else fields[name] = value;
+    }
+    return fields;
+  }
+
+  function applyDraft(draft) {
+    if (!dialog.open || !form.isConnected || controller.signal.aborted) return false;
+    if (draft?.version !== 1 || draft.status !== 'DRAFT') {
+      status.textContent = draft?.issues?.[0]?.message || 'Chưa đọc được tin nhắn. Hãy nhập lại.';
+      return false;
+    }
+    for (const name of shopFields) {
+      if (!edited.has(name)) field(name).value = draft.fields[name] ?? '';
+    }
+    refreshQuote(form);
+    status.textContent = draft.question || 'Kiểm tra các ô đã điền trước khi lưu.';
+    button.textContent = draft.question ? 'Trả lời Chopper' : 'Tạo bản nháp';
+    return true;
+  }
+
   button.addEventListener('click', async () => {
     const text = input.value.trim();
     if (!text) {
-      status.textContent = 'Nhập tin nhắn của một đơn hàng để tạo bản nháp.';
+      status.textContent = 'Nhập mô tả đơn hàng hoặc câu trả lời.';
       input.focus();
       return;
     }
     input.readOnly = button.disabled = submit.disabled = true;
     status.textContent = 'Đang đọc tin nhắn…';
     try {
-      const draft = await request('/ai/shipment-draft', { method: 'POST', body: { text }, signal: controller.signal });
-      if (applyDraft(draft)) input.value = '';
+      const draft = await request('/ai/shipment-draft', { method: 'POST', body: { text, context: context() }, signal: controller.signal });
+      if (applyDraft(draft)) {
+        input.value = '';
+        if (!draft.question) details.open = false;
+      }
     } catch (err) {
       if (!controller.signal.aborted) status.textContent = err.message + ' Các ô hiện tại được giữ nguyên.';
     } finally {
@@ -86,30 +117,10 @@ export function attachShipmentDraft(dialog, demo, request, refreshQuote) {
     }
   });
 
-  function applyDraft(draft) {
-    if (!dialog.open || !form.isConnected || controller.signal.aborted) return false;
-    const values = draftValues(draft, edited, field('receiverprovincecode').value);
-    const messages = [...new Set(draft.issues.map(i => i.message))];
-    if (values) {
-      for (const name of allowed) {
-        if (!edited.has(name)) field(name).value = values[name] ?? initial[name];
-      }
-      refreshQuote(form);
-      messages.unshift('Kiểm tra các ô đã điền và bổ sung thông tin còn thiếu trước khi lưu.');
-      if (draft.districtChoices?.length && !edited.has('receiverdistrictcode') &&
-          field('receiverprovincecode').value === draft.fields.receiverprovincecode) {
-        messages.push('Gợi ý mã quận/huyện nhận ' + draft.districtChoices.map(d => d.name + ' (' + d.code + ')').join(', ') + '.');
-      }
-      input.closest('.field').style.display = '';
-    } else {
-      messages.push('Các ô hiện tại được giữ nguyên.');
-    }
-    status.textContent = messages.join(' ');
-    return Boolean(values);
-  }
-
-  return draft => {
+  function applyFromChat(draft) {
     if (button.disabled) throw new Error('Hãy đợi bản nháp trong biểu mẫu xử lý xong.');
     return applyDraft(draft);
-  };
+  }
+  applyFromChat.context = context;
+  return applyFromChat;
 }

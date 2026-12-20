@@ -28,7 +28,10 @@ export async function seed(client) {
   const s = createSeed();
   await client.query('BEGIN');
   try {
-    for (const row of SHOPS) await insert(client, 'shops', row);
+    for (const row of SHOPS) await insert(client, 'shops', {
+      ...row, contactname: row.shopname, contactphone: '0900000' + row.shopcode.slice(-3),
+      defaultpickupaddress: 'Địa chỉ mẫu, Ba Đình, Hà Nội',
+    });
     for (const row of FACILITIES) await insert(client, 'facilities', row);
     for (const row of SERVICE_AREAS) await insert(client, 'service_areas', row);
     for (const row of ROUTES) await insert(client, 'routes', row);

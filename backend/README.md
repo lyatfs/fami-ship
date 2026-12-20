@@ -200,7 +200,7 @@ Mật khẩu chung: `demo123`.
 ## Cấu trúc
 
 ```
-migrations/   schema SQL (001–013)
+migrations/   schema SQL (001–014)
 seed/         dữ liệu mẫu (demo-data.js chép từ ../dist/data.js) và danh mục trạng thái
 scripts/      migrate.js, bootstrap-admin.js, reset.js, clear-bootstrap-catalog.js
 src/lib/      sinh mã, phạm vi dữ liệu, trạng thái, lỗi, phân trang

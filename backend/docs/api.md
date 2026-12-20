@@ -41,7 +41,11 @@ Xem [hướng dẫn cước, KPI, phân trang và thanh toán mô phỏng](opera
 
 `GET /workspace` giữ nguyên dữ liệu nghiệp vụ và phân trang. `data.features.aiShipment` cho biết trợ lý có sẵn cho Shop hiện tại hay không. `data.features.aiShipmentDemo` bật nhãn mô phỏng khi dùng bộ đọc giả. Chỉ Shop đang hoạt động và có quyền `shipments` mới dùng được.
 
-`POST /ai/shipment-draft` chỉ nhận JSON `{ "text": "..." }` với 1–1.000 ký tự sau khi bỏ khoảng trắng hai đầu. Không gửi mã shop hoặc khóa chống trùng. API không tạo vận đơn. Đọc `data` theo mẫu sau.
+`POST /ai/shipment-draft` nhận `text` từ 1–1.000 ký tự và `context` tùy chọn. Chatbot gửi `{ "text": "Tạo đơn", "context": {} }` để bắt đầu. Mỗi lượt tiếp theo gửi câu trả lời mới trong `text` và các giá trị đã nhận trong `context`. Chỉ sáu trường của biểu mẫu Shop được phép có trong `context`. Không gửi mã Shop, thông tin người gửi hay khóa chống trùng. API chỉ tạo bản nháp.
+
+Đọc `data.question` để hỏi lại và `data.nextField` để biết ô còn thiếu. Khi đủ thông tin, cả hai bằng `null`. Câu trả lời "0" hoặc "không thu hộ" xác nhận đơn không thu COD. Khi Chopper hỏi riêng số tiền, "1tr2" được hiểu là 1.200.000 đồng. Giá hàng không tự chuyển thành COD. Trong chế độ mô phỏng, có thể dùng câu mẫu hoặc ngăn cách các thông tin bằng dấu phẩy. Câu trả lời chỉ tồn tại trong phiên biểu mẫu hiện tại.
+
+API vẫn chấp nhận yêu cầu cũ chỉ có `{ "text": "..." }` với kết quả trích xuất như sau.
 
 ```json
 {
@@ -98,7 +102,22 @@ Các tài liệu bàn giao trong `docs/ai/` ghi lại kết quả bộ trích xu
 
 Trong form **Tạo vận đơn**, Shop bấm **Tạo bản nháp** để điền gợi ý vào các ô chưa sửa. Nếu chưa rõ COD, nhập số tiền bằng đồng hoặc nhập 0. Các ô đã sửa tay được giữ nguyên. Chỉ nút **Lưu** mới tạo vận đơn. Khi mất phản hồi, bấm **Lưu** lại trên cùng form và giữ nguyên nội dung để dùng lại khóa chống trùng. Đóng form hoặc tải lại trang sẽ mất khóa này. Khi đó hãy kiểm tra danh sách vận đơn trước khi tạo lại.
 
-Chỉ gọi `POST /shipments` sau khi shop xác nhận 19 ô bắt buộc. Tạo `Idempotency-Key` mới cho lần xác nhận đầu, nên dùng UUID. Khi mất phản hồi, gửi lại cùng khóa và bản sao JSON giữ nguyên kiểu và thứ tự khóa. Không gửi khóa thì không có bảo đảm chống trùng. Hiện khóa có hiệu lực khi bản ghi còn trong DB, chưa có lịch dọn.
+Chỉ gọi `POST /shipments` sau khi Shop xác nhận sáu thông tin. Ví dụ một đơn không thu hộ
+
+```json
+{
+  "receivername": "An",
+  "receiverphone": "0987654321",
+  "receiveraddress": "175 Ngõ Quỳnh, Hai Bà Trưng, Hà Nội",
+  "parceldescription": "2 chiếc áo",
+  "weight": 0.5,
+  "codamount": 0
+}
+```
+
+Backend lấy tên liên hệ, số điện thoại và địa chỉ lấy mặc định từ hồ sơ Shop đang đăng nhập. Tỉnh và quận được đối chiếu với các vùng phục vụ đang hoạt động. Nếu vùng bao phủ toàn tỉnh, không cần mã quận. Thiếu hồ sơ hoặc không xác định được vùng sẽ trả 422. Shop trả phí, giá trị khai báo mặc định bằng 0. Các tích hợp cũ gửi đầy đủ thông tin và cả ba kích thước vẫn được hỗ trợ.
+
+Tạo `Idempotency-Key` mới cho lần xác nhận đầu, nên dùng UUID. Khi mất phản hồi, gửi lại cùng khóa và bản sao JSON giữ nguyên kiểu và thứ tự khóa. Không gửi khóa thì không có bảo đảm chống trùng. Hiện khóa có hiệu lực khi bản ghi còn trong DB, chưa có lịch dọn.
 
 Cùng người, khóa và dữ liệu trả 201 với chi tiết hiện tại sau khi kiểm lại quyền và shop. Đổi nội dung trả 409. Đổi phạm vi shop có thể trả 404. Chỉ mã vận đơn được lưu trong phản hồi chống trùng. Mã đơn ngoài phải duy nhất trong shop nếu có.
 
@@ -134,9 +153,9 @@ Thân yêu cầu dùng đúng tên trường payload của app. Mã trên đư�
 
 | `perform()` action | Method & path | Vai trò | Thân yêu cầu |
 | --- | --- | --- | --- |
-| estimateShipment | POST `/shipments/quote` | SHOP | Mã hai tỉnh, trọng lượng (kg), ba chiều (cm). Chỉ báo giá |
-| createShipment | POST `/shipments` (idem) | SHOP | sendername, senderphone, senderaddress, senderprovincecode, senderdistrictcode, receivername, receiverphone, receiveraddress, receiverprovincecode, receiverdistrictcode, pickupaddress, deliveryaddress, parceldescription, weight, length, width, height, codamount, declaredvalue, ordersource?, externalordercode?, shippingfeepayer? |
-| editShipment | PATCH `/shipments/:code` | SHOP | receivername, receiverphone, receiveraddress, receiverprovincecode, receiverdistrictcode, deliveryaddress |
+| estimateShipment | POST `/shipments/quote` | SHOP | receiveraddress, weight (kg) |
+| createShipment | POST `/shipments` (idem) | SHOP | receivername, receiverphone, receiveraddress, parceldescription, weight (kg), codamount (đồng) |
+| editShipment | PATCH `/shipments/:code` | SHOP | receivername, receiverphone, receiveraddress. Đơn cũ có thể kèm receiverprovincecode, receiverdistrictcode, deliveryaddress |
 | cancelShipment | POST `/shipments/:code/cancel` | SHOP | — |
 | createPickup | POST `/pickup-tasks` | DISPATCH | shipmentcode, assignedusercode, sourcefacilitycode, scheduledpickuptime? |
 | pickupResult | POST `/pickup-tasks/:code/result` | PICKUP | `parcels: [{ parcelcode, pickupresult, note? }]`; lưu kết quả từng kiện |

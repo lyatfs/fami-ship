@@ -20,7 +20,9 @@ Các tham số dưới đây là ví dụ cho đồ án. Đổi trong `backend/.
 
 Với từng kiện, lấy số lớn hơn giữa cân nặng (kg) và dài × rộng × cao (cm) / hệ số, rồi làm tròn lên kg. Cộng số kg của các kiện. Cước bằng giá kg đầu cộng giá mỗi kg tiếp theo nhân với số kg vượt 1. Đơn liên tỉnh 1 kg, kích thước 20 × 20 × 20 cm tính thành 2 kg, cước 30.000 đồng. Kho cân lại được 3 kg thì cước thực tế là 35.000 đồng. Nếu Shop trả phí, đối soát trừ cước thực tế một lần.
 
-`POST /api/shipments/quote` cho tài khoản Shop nhận `senderprovincecode`, `receiverprovincecode`, `weight`, `length`, `width`, `height`. API trả `zone`, `fee`, `billablekg` và `hours`. Không tạo đơn. Khi tạo đơn hay sửa địa chỉ, máy chủ tự tính phí và hạn giao. Khi nhập kho hoặc đo lại, hệ thống ưu tiên số đo thực, giữ phí dự kiến để so sánh.
+Sau migration 014, Shop có thể gửi `receiveraddress` và `weight` tới `POST /api/shipments/quote`. Máy chủ lấy vùng gửi từ hồ sơ Shop, tạm tính cước theo khối lượng và trả về `zone`, `fee`, `billablekg` và `hours`. Khi tạo đơn hoặc sửa địa chỉ, máy chủ tự tính lại phí và hạn giao. Kích thước chưa đo được lưu là `NULL`.
+
+Nhân viên kho nhập đủ ba chiều khi tiếp nhận hoặc vào **Tồn kho & phân loại → Nhập kích thước** sau khi nhận kiện. Kiểm tra cân nặng thực tế, nhập dài, rộng, cao theo cm rồi lưu. Hệ thống tính lại cước theo số đo thực và bảng giá tại thời điểm tạo đơn, giữ cước dự kiến để so sánh.
 
 ## Cách đọc Dashboard và Báo cáo
 

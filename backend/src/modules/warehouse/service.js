@@ -90,6 +90,8 @@ export async function receiptConfirm({ client, user, body: p }) {
   }
   const values = ['actualweight', 'actuallength', 'actualwidth', 'actualheight'].map(key =>
     accepted && p[key] !== undefined && p[key] !== '' ? positive(p[key], key) : null);
+  if (parcel?.length == null && values.slice(1).some(v => v !== null) && values.slice(1).includes(null))
+    throw invalid('Nhập đủ dài, rộng và cao hoặc để trống cả ba để cân đo sau.');
   const receipt = await insertReceipt(client, { parcelcode: parcel?.parcelcode ?? null, scannedcode: scan, facilitycode: p.facilitycode,
     pickuptaskcode: pickup?.pickuptaskcode, tripcode: trip?.tripcode, confirmedbyusercode: user.usercode,
     parcelcondition: result === 'DAMAGED' ? 'DAMAGED' : p.parcelcondition === 'DAMAGED' ? 'DAMAGED' : 'NORMAL',
@@ -105,8 +107,8 @@ export async function receiptConfirm({ client, user, body: p }) {
   if (accepted) {
     await client.query(`UPDATE parcels SET currentfacilitycode=$2, parcelcondition=$3, nextroutecode=NULL, nextfacilitycode=NULL,
       actualweight=coalesce($4,actualweight), actuallength=coalesce($5,actuallength), actualwidth=coalesce($6,actualwidth),
-      actualheight=coalesce($7,actualheight), measuredbyusercode=CASE WHEN $4::numeric IS NOT NULL THEN $8 ELSE measuredbyusercode END,
-      measuredat=CASE WHEN $4::numeric IS NOT NULL THEN now() ELSE measuredat END WHERE parcelcode=$1`,
+      actualheight=coalesce($7,actualheight), measuredbyusercode=CASE WHEN $4::numeric IS NOT NULL OR $5::numeric IS NOT NULL THEN $8 ELSE measuredbyusercode END,
+      measuredat=CASE WHEN $4::numeric IS NOT NULL OR $5::numeric IS NOT NULL THEN now() ELSE measuredat END WHERE parcelcode=$1`,
     [parcel.parcelcode, p.facilitycode, receipt.parcelcondition, ...values, user.usercode]);
     if (values.some(v => v !== null)) await priceShipment(client, parcel.shipmentcode);
     if (trip) await client.query(`UPDATE trip_parcels SET parceltripstatus='UNLOADED', unloadingtime=now() WHERE tripcode=$1 AND parcelcode=$2`,

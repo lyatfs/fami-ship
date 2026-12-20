@@ -4,17 +4,9 @@ const labels = {
   receivername: 'Người nhận',
   receiverphone: 'Điện thoại',
   receiveraddress: 'Địa chỉ',
-  receiverprovincecode: 'Tỉnh/thành',
-  receiverdistrictcode: 'Quận/huyện',
-  deliveryaddress: 'Địa chỉ giao',
   parceldescription: 'Hàng hóa',
   weight: 'Khối lượng (kg)',
   codamount: 'COD (₫)',
-  declaredvalue: 'Khai giá (₫)',
-  shippingfeepayer: 'Bên trả phí',
-  length: 'Dài (cm)',
-  width: 'Rộng (cm)',
-  height: 'Cao (cm)',
 };
 const blockedMessages = {
   CHECKING: 'Đang kiểm tra trạng thái trợ lý…',
@@ -26,7 +18,7 @@ const blockedMessages = {
   AI_QUOTA_BUSY: 'Trợ lý đang xử lý yêu cầu khác.',
   AI_QUOTA_STORE_UNAVAILABLE: 'Chưa kiểm tra được hạn mức. Bạn vẫn có thể nhập tay.',
 };
-export function mountShipmentPet({ openShipment }) {
+export function mountShipmentPet({ openShipment, formContext }) {
   const root = document.createElement('aside');
   root.className = 'shipment-pet';
   root.hidden = true;
@@ -45,6 +37,7 @@ export function mountShipmentPet({ openShipment }) {
       <div class="pet-tools">
         <button type="button" class="pet-manual">Tạo vận đơn thủ công</button>
         <button type="button" class="pet-refresh">Kiểm tra hạn mức</button>
+        <button type="button" class="pet-clear">Hỏi lại từ đầu</button>
       </div>
       <div class="pet-footer-note">Bạn kiểm tra và xác nhận trước khi tạo đơn.</div>
       <form class="pet-composer">
@@ -69,6 +62,7 @@ export function mountShipmentPet({ openShipment }) {
     banner = root.querySelector('.pet-availability'),
     refreshButton = root.querySelector('.pet-refresh');
   const manual = root.querySelector('.pet-manual');
+  let pendingFields = {};
   let generation = 0,
     owner,
     active = false,
@@ -97,7 +91,7 @@ export function mountShipmentPet({ openShipment }) {
     banner.hidden = status.available && status.provider !== 'fake';
     banner.textContent = status.available
       ? status.provider === 'fake'
-        ? 'Đang mô phỏng. Chọn “Dùng câu mẫu” để thử tạo đơn.'
+        ? 'Đang mô phỏng. Ngăn cách thông tin bằng dấu phẩy hoặc dùng câu mẫu.'
         : ''
       : blockedMessages[status.code] || 'Chưa kết nối được trợ lý. Bạn có thể nhập tay.';
     if (status.retryAt)
@@ -158,6 +152,8 @@ export function mountShipmentPet({ openShipment }) {
         ([key, value]) => Object.hasOwn(labels, key) && ['string', 'number'].includes(typeof value),
       ),
     );
+    pendingFields = draft.question ? fields : {};
+    input.placeholder = draft.question ? 'Trả lời Chopper…' : 'Nhập mô tả đơn hàng…';
     const card = message('Thông tin đơn hàng', 'pet-draft'),
       dl = document.createElement('dl');
     for (const [key, value] of Object.entries(fields)) {
@@ -170,20 +166,14 @@ export function mountShipmentPet({ openShipment }) {
     card.append(dl);
     const warning = document.createElement('p');
     warning.className = 'pet-warning';
-    warning.textContent =
-      (draft.issues || []).map((x) => x.message).join(' ') || 'Kiểm tra thông tin trước khi điền.';
+    warning.textContent = draft.question || 'Đã đủ 6 thông tin. Hãy kiểm tra trước khi lưu.';
     card.append(warning);
-    if (Array.isArray(draft.districtChoices) && draft.districtChoices.length) {
-      const hint = document.createElement('p');
-      hint.textContent = 'Có nhiều khu vực phù hợp. Hãy chọn lại quận/huyện trong biểu mẫu.';
-      card.append(hint);
-    }
     const apply = document.createElement('button');
     apply.type = 'button';
     apply.className = 'pet-apply';
-    apply.textContent = 'Điền vào biểu mẫu';
+    apply.textContent = draft.question ? 'Điền phần đã có' : 'Điền vào biểu mẫu';
     apply.onclick = () => useForm(apply, { ...draft, fields });
-    card.append(apply);
+    if (Object.keys(fields).length) card.append(apply);
     log.scrollTop = log.scrollHeight;
   }
   async function useForm(button, draft) {
@@ -193,7 +183,10 @@ export function mountShipmentPet({ openShipment }) {
     button.disabled = true;
     try {
       await openShipment(draft, valid);
-      if (valid()) toggle(false);
+      if (valid()) {
+        if (draft) pendingFields = {};
+        toggle(false);
+      }
     } catch (error) {
       if (valid()) {
         message(error.message, 'pet-error');
@@ -205,6 +198,8 @@ export function mountShipmentPet({ openShipment }) {
   }
   function reset() {
     generation++;
+    pendingFields = {};
+    input.placeholder = 'Nhập mô tả đơn hàng…';
     controller?.abort();
     statusController?.abort();
     controller = null;
@@ -220,12 +215,13 @@ export function mountShipmentPet({ openShipment }) {
     panel.hidden = true;
     launcher.setAttribute('aria-expanded', 'false');
     launcher.setAttribute('aria-label', 'Mở trợ lý Chopper');
-    message('Chào bạn! Hãy mô tả người nhận, địa chỉ, hàng hóa và tiền thu hộ. Mình sẽ giúp bạn điền đơn.');
+    message('Bạn gửi cho ai? Cho mình tên, điện thoại, địa chỉ, hàng hóa, khối lượng và tiền thu hộ. Thiếu gì mình sẽ hỏi thêm.');
     const example = document.createElement('button');
     example.type = 'button';
     example.className = 'pet-example';
     example.textContent = 'Dùng câu mẫu';
     example.onclick = () => {
+      pendingFields = {};
       input.value =
         'Gửi cho Nguyễn Văn An, 0987654321, 175 Ngõ Quỳnh, Hà Nội, 2 chiếc áo, nặng 500g, thu hộ 450k.';
       input.oninput();
@@ -234,6 +230,10 @@ export function mountShipmentPet({ openShipment }) {
     log.append(example);
   }
   launcher.onclick = () => toggle(panel.hidden);
+  root.querySelector('.pet-clear').onclick = () => {
+    reset();
+    toggle(true);
+  };
   root.querySelector('.pet-collapse').onclick = () => toggle(false);
   refreshButton.onclick = refreshStatus;
   manual.onclick = () => useForm(manual);
@@ -270,7 +270,7 @@ export function mountShipmentPet({ openShipment }) {
     try {
       const draft = await apiRequest('/ai/shipment-draft', {
         method: 'POST',
-        body: { text },
+        body: { text, context: { ...formContext?.(), ...pendingFields } },
         signal: request.signal,
       });
       if (controller === request) showDraft(draft);

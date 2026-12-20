@@ -21,10 +21,13 @@ export function quote(sender, receiver, parcels, policy = defaultPolicy()) {
   const { base, extra, hours } = policy[zone];
   let billablekg = 0;
   for (const parcel of parcels) {
-    const [kg, l, w, h] = ['weight','length','width','height'].map(k => Number(parcel['actual'+k] ?? parcel[k]));
-    if (![kg,l,w,h].every(n => Number.isFinite(n) && n >= 0.01 && n < 1e8 && Math.abs(Math.round(n*100)-n*100) < 1e-6))
+    const kg = Number(parcel.actualweight ?? parcel.weight);
+    const size = ['length','width','height'].map(k => parcel['actual'+k] ?? parcel[k]);
+    const pending = size.every(v => v == null);
+    const [l, w, h] = size.map(Number);
+    if (!(pending ? [kg] : [kg,l,w,h]).every(n => Number.isFinite(n) && n >= 0.01 && n < 1e8 && Math.abs(Math.round(n*100)-n*100) < 1e-6))
       throw invalid('Khối lượng và kích thước phải dương và có tối đa hai chữ số thập phân.');
-    const volume = Math.round(l*100) * Math.round(w*100) * Math.round(h*100);
+    const volume = pending ? 0 : Math.round(l*100) * Math.round(w*100) * Math.round(h*100);
     billablekg += Math.max(Math.ceil(kg), Math.ceil(volume / (policy.divisor * 1e6)));
   }
   const fee = base + (billablekg - 1) * extra;

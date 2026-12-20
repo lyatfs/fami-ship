@@ -250,9 +250,19 @@
 }
 .pet-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 8px 14px;
   border-top: 1px solid #e6eee9;
+}
+[data-draft-tools] summary {
+  color: #075598;
+  font-weight: 600;
+  cursor: pointer;
+}
+[data-draft-tools] details[open] {
+  display: grid;
+  gap: 8px;
 }
 .pet-tools button {
   font: inherit;

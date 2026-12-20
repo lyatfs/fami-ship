@@ -7,9 +7,10 @@ import { AppError, invalid } from '../../lib/errors.js';
 import { securedRouter, requirePage } from '../../middleware/auth.js';
 import { requireActiveShop } from '../shipments/service.js';
 import { createShipmentReader } from './reader.js';
+import { contextSchema, conversationDraft } from './conversation.js';
 import { buildDraft, draftError, guardedRead, quotaStatus } from './service.js';
 
-const input = z.strictObject({ text: z.string().trim().min(1).max(1000) });
+const input = z.strictObject({ text: z.string().trim().min(1).max(1000), context: contextSchema.optional() });
 const db = { query };
 
 function draftLimits({ userRpm, shopRpm }) {
@@ -49,7 +50,7 @@ export function aiRoutes(options = {}) {
     await requireActiveShop(db, req.user);
     if (!readShipment) throw new AppError(503, 'Trợ lý đang tắt. Bạn có thể nhập tay.');
     const parsed = input.safeParse(req.body);
-    if (!parsed.success) throw invalid('Chỉ gửi trường text từ 1 đến 1.000 ký tự.');
+    if (!parsed.success) throw invalid('Kiểm tra thông tin bản nháp và tin nhắn từ 1 đến 1.000 ký tự.');
     req.body = parsed.data;
     next();
   }, ...draftLimits(ai), async (req, res) => {
@@ -65,8 +66,10 @@ export function aiRoutes(options = {}) {
       return Promise.race([readShipment(req.body.text, signal), aborted]);
     };
     try {
-      const result = ai.provider === 'gemini' && ai.readShipment ? await guardedRead(read) : await read();
-      const data = await buildDraft(result);
+      const extract = async () => buildDraft(ai.provider === 'gemini' && ai.readShipment ? await guardedRead(read) : await read());
+      const data = req.body.context
+        ? await conversationDraft(db, req.body, extract, ai.provider === 'fake')
+        : await extract();
       if (!res.destroyed) res.json({ data });
     } catch (err) {
       if (!res.destroyed) res.json({ data: draftError(err, res, deadline.aborted) });
