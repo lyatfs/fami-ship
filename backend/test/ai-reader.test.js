@@ -6,6 +6,17 @@ import { parts } from '../src/modules/ai/extractor.js';
 const raw = { intent: 'CREATE_ONE', ...Object.fromEntries(parts.map(k => [k, null])), ambiguous: [] };
 const read = (text, fragments) => createShipmentReader({ extract: async () => ({ ...raw, ...fragments }) })(text);
 
+test('street and administrative fragments stay together without duplication or sender data', async () => {
+  const addressText = '175 Ngõ Quỳnh', districtText = 'Hai Bà Trưng', provinceText = 'Hà Nội';
+  const full = [addressText, districtText, provinceText].join(', ');
+  for (const street of [addressText, addressText + ', ' + districtText, full]) {
+    const draft = await read('Gửi cho An, ' + full + ', 2 áo', { addressText: street, districtText, provinceText });
+    assert.equal(draft.fields.receiveraddress, full);
+  }
+  const result = await read(addressText + ', người gửi ở Hà Nội', { addressText, provinceText });
+  assert.equal(result.fields.receiveraddress, addressText);
+});
+
 test('T03–T06: explicit COD, zero, declared value, fee and ambiguous amounts', async () => {
   for (const codText of ['thu hộ 450k', 'COD 450.000đ', 'thu hộ 450 nghìn']) {
     assert.equal((await read('Hãy gửi An, ' + codText, { codText })).fields.codamount, 450000);

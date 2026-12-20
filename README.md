@@ -9,7 +9,8 @@ Nếu máy đã có dữ liệu, chạy `npm run db:migrate` trong `backend/` đ
 1. Trên Windows, sau khi cài đặt và cấu hình lần đầu, mở [start-fami.cmd](start-fami.cmd) để chạy ứng dụng tại `http://127.0.0.1:4173`. Nếu dùng PostgreSQL qua Docker, mở Docker Desktop trước.
 2. Đăng nhập tài khoản Shop, mở Chopper. Nếu dùng khóa cá nhân, nhập khóa Gemini và bấm **Lưu khóa**. Nút **Khóa Gemini** cho phép thay hoặc xóa khóa.
 3. Thử câu “Gửi cho Nguyễn Văn An, 0987654321, 175 Ngõ Quỳnh, Hà Nội, 2 chiếc áo, nặng 500g, thu hộ 450k.” Trả lời câu hỏi bổ sung nếu còn thiếu thông tin.
-4. Bấm **Điền vào biểu mẫu**, kiểm tra và xác nhận. Điền lại khi form đang mở vẫn giữ những ô bạn sửa tay. Đóng form sẽ xóa ngữ cảnh. Backend chỉ lưu vận đơn sau khi xác nhận.
+4. Chopper tự mở biểu mẫu và điền các ô đã đọc được. Mở lại Chopper trên biểu mẫu và nhập “Đổi thu hộ thành 420k” để sửa COD. Các ô đã sửa tay được giữ nguyên.
+5. Kiểm tra thông tin rồi bấm **Xác nhận tạo vận đơn**. Đóng hoặc hủy biểu mẫu sẽ xóa ngữ cảnh. Backend chỉ lưu đơn sau khi bạn xác nhận.
 
 ## Bản giao diện đang dùng
 

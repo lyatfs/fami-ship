@@ -20,7 +20,7 @@ const blockedMessages = {
   AI_QUOTA_BUSY: 'Trợ lý đang xử lý yêu cầu khác.',
   AI_QUOTA_STORE_UNAVAILABLE: 'Chưa kiểm tra được hạn mức. Bạn vẫn có thể nhập tay.',
 };
-export function mountShipmentPet({ openShipment, formContext }) {
+export function mountShipmentPet({ openShipment, currentForm }) {
   const root = document.createElement('aside');
   root.className = 'shipment-pet';
   root.hidden = true;
@@ -52,7 +52,7 @@ export function mountShipmentPet({ openShipment, formContext }) {
         <button type="button" class="pet-manual">Tạo vận đơn thủ công</button>
         <button type="button" class="pet-key-toggle" hidden>Khóa Gemini</button>
         <button type="button" class="pet-refresh">Kiểm tra hạn mức</button>
-        <button type="button" class="pet-clear">Hỏi lại từ đầu</button>
+        <button type="button" class="pet-clear">Xóa dữ liệu AI</button>
       </div>
       <div class="pet-footer-note">Bạn kiểm tra và xác nhận trước khi tạo đơn.</div>
       <form class="pet-composer">
@@ -114,7 +114,7 @@ export function mountShipmentPet({ openShipment, formContext }) {
     keyResult.textContent = status.credential?.lastFour ? 'Khóa hiện tại kết thúc bằng ' + status.credential.lastFour : '';
     form.hidden = needsKey;
     send.disabled = busy || !status.available;
-    manual.disabled = status.manualEntryAllowed === false;
+    manual.disabled = busy || status.manualEntryAllowed === false;
     root.querySelector('.pet-footer-note').textContent =
       status.available && status.provider === 'gemini'
         ? 'Hệ thống che số điện thoại trước khi gửi tên và địa chỉ đến Gemini.'
@@ -170,8 +170,9 @@ export function mountShipmentPet({ openShipment, formContext }) {
       launcher.focus();
     }
   }
-  function showDraft(draft) {
+  async function showDraft(draft, request, previous) {
     if (draft?.version !== 1 || draft.status !== 'DRAFT' || !draft.fields) {
+      if (previous) previous.disabled = false;
       message(
         draft?.status === 'SPLIT_REQUIRED'
           ? 'Hãy tách thành từng đơn, mỗi đơn một người nhận và một kiện.'
@@ -179,12 +180,28 @@ export function mountShipmentPet({ openShipment, formContext }) {
       );
       return;
     }
-    const fields = Object.fromEntries(
+    let fields = Object.fromEntries(
       Object.entries(draft.fields).filter(
         ([key, value]) => Object.hasOwn(labels, key) && ['string', 'number'].includes(typeof value),
       ),
     );
-    pendingFields = draft.question ? fields : {};
+    // Until the form opens, keep even a complete draft in memory for the next turn.
+    pendingFields = fields;
+    const valid = () => active && controller === request && !request.signal.aborted;
+    let applied;
+    if (Object.keys(fields).length) {
+      try {
+        applied = await openShipment({ ...draft, fields }, valid);
+      } catch (error) {
+        if (valid()) message(error.message, 'pet-error');
+      }
+      if (!valid()) return;
+      if (applied) {
+        // The form now owns the draft, including edits made during the request.
+        fields = applied.fields;
+        pendingFields = {};
+      }
+    }
     input.placeholder = draft.question ? 'Trả lời Chopper…' : 'Nhập mô tả đơn hàng…';
     const card = message('Thông tin đơn hàng', 'pet-draft'),
       dl = document.createElement('dl');
@@ -198,15 +215,23 @@ export function mountShipmentPet({ openShipment, formContext }) {
     card.append(dl);
     const warning = document.createElement('p');
     warning.className = 'pet-warning';
-    warning.textContent = draft.question || 'Đã đủ 6 thông tin. Hãy kiểm tra trước khi lưu.';
+    const complete = !draft.question && Object.keys(fields).length === Object.keys(labels).length;
+    warning.textContent = draft.question || (complete
+      ? 'Đã đủ 6 thông tin. Hãy kiểm tra trước khi lưu.'
+      : 'Hãy bổ sung các ô còn thiếu trong biểu mẫu.');
+    if (applied?.kept.length) warning.textContent += ' Đã giữ ô bạn sửa tay: ' + applied.kept.map(k => labels[k]).join(', ') + '.';
     card.append(warning);
     const apply = document.createElement('button');
     apply.type = 'button';
     apply.className = 'pet-apply';
-    apply.textContent = draft.question ? 'Điền phần đã có' : 'Điền vào biểu mẫu';
-    apply.onclick = () => useForm(apply, { ...draft, fields });
+    apply.textContent = applied ? 'Xem biểu mẫu' : 'Thử điền lại';
+    apply.onclick = () => useForm(apply, applied ? undefined : { ...draft, fields });
     if (Object.keys(fields).length) card.append(apply);
     log.scrollTop = log.scrollHeight;
+    if (applied && !panel.hidden) {
+      if (complete) toggle(false);
+      else input.focus();
+    }
   }
   async function useForm(button, draft) {
     if (!active || button.disabled) return;
@@ -299,6 +324,7 @@ export function mountShipmentPet({ openShipment, formContext }) {
   };
   launcher.onclick = () => toggle(panel.hidden);
   root.querySelector('.pet-clear').onclick = () => {
+    currentForm()?.clearSuggestions();
     reset();
     toggle(true);
   };
@@ -325,12 +351,18 @@ export function mountShipmentPet({ openShipment, formContext }) {
     e.preventDefault();
     const text = input.value.trim();
     if (!text || busy || !active || statusController || !availability.available) return;
+    const target = currentForm();
+    if (target && !target.setChatPending(true)) {
+      message('Hãy đợi biểu mẫu xử lý xong rồi gửi lại.', 'pet-error');
+      return;
+    }
     const previous = log.querySelector('.pet-apply:not(:disabled)');
     if (previous) previous.disabled = true;
     message(text, 'pet-user');
     input.value = '';
     input.oninput();
     busy = true;
+    manual.disabled = true;
     send.disabled = true;
     const pending = message('Chopper đang đọc thông tin…'),
       request = new AbortController();
@@ -339,13 +371,19 @@ export function mountShipmentPet({ openShipment, formContext }) {
     try {
       const draft = await apiRequest('/ai/shipment-draft', {
         method: 'POST',
-        body: { text, context: { ...formContext?.(), ...pendingFields } },
+        body: { text, context: target?.context() ?? pendingFields },
         signal: request.signal,
       });
-      if (controller === request) showDraft(draft);
+      if (controller === request) await showDraft(draft, request, previous);
     } catch (error) {
       if (controller === request) {
         if (previous) previous.disabled = false;
+        // Let the shop retry explicitly after a timeout or provider outage.
+        // Keep any newer message typed while waiting.
+        if (!input.value) {
+          input.value = text;
+          input.oninput();
+        }
         message(
           error.name === 'AbortError'
             ? 'Yêu cầu mất quá nhiều thời gian. Hãy thử lại hoặc nhập tay.'
@@ -367,9 +405,11 @@ export function mountShipmentPet({ openShipment, formContext }) {
     } finally {
       clearTimeout(timeout);
       pending.remove();
+      target?.setChatPending(false);
       if (controller === request) {
         controller = null;
         busy = false;
+        manual.disabled = availability.manualEntryAllowed === false;
         send.disabled = !!statusController || !availability.available;
       }
     }

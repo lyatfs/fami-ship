@@ -478,7 +478,7 @@ async function openPetShipment(draft, isCurrent) {
   if (!applyCurrentDraft || dialog.dataset.action !== 'createShipment') {
     throw new Error('Hãy đóng biểu mẫu hiện tại trước khi tạo vận đơn.');
   }
-  if (draft && isCurrent()) applyCurrentDraft(draft);
+  if (draft && isCurrent()) return applyCurrentDraft(draft);
 }
 
 function openModal(type,id='',fromPet=false) {
@@ -781,7 +781,7 @@ window.addEventListener('hashchange',async()=>{
 });
 
 async function initialize() {
-  shipmentPet = mountShipmentPet({ openShipment: openPetShipment, formContext: () => applyCurrentDraft?.context() });
+  shipmentPet = mountShipmentPet({ openShipment: openPetShipment, currentForm: () => applyCurrentDraft });
   sessionStorage.removeItem('fami-ship-user');
   sessionStorage.removeItem('nelms-user');
   sessionStorage.removeItem('fami-ship-login-at');

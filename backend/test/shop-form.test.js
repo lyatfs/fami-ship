@@ -11,6 +11,41 @@ const six = {
   parceldescription: 'Áo', weight: 0.5, codamount: 0,
 };
 
+test('edits change just one field, reject ambiguous amounts and never trigger a save', async () => {
+  const token = await login('shop.an');
+  let calls = 0;
+  const client = api({ ai: { enabled: true, provider: 'gemini', userRpm: 100, shopRpm: 100,
+    readShipment: async () => { calls++; throw Error('Unexpected Gemini call'); } } });
+  const turn = async (text, context = six) => (await client.post('/api/ai/shipment-draft')
+    .set('Authorization', 'Bearer ' + token).send({ text, context }).expect(200)).body.data;
+  const count = async () => (await pool.query('SELECT count(*) FROM shipments')).rows[0].count;
+  const before = await count();
+  for (const [text, key, value] of [
+    ['Đổi thu hộ thành 420k.', 'codamount', 420000],
+    ['Sửa COD còn 1 triệu 2', 'codamount', 1200000],
+    ['Đổi SĐT thành +84 912 345 678', 'receiverphone', '0912345678'],
+    ['Sửa tên người nhận thành Lê Thùy Dương', 'receivername', 'Lê Thùy Dương'],
+    ['Đổi địa chỉ giao hàng sang 12 Phố Huế, Hà Nội', 'receiveraddress', '12 Phố Huế, Hà Nội'],
+    ['Cập nhật khối lượng: 1,25 kg', 'weight', 1.25],
+    ['Đổi hàng thành 2 bộ quần áo', 'parceldescription', '2 bộ quần áo'],
+  ]) {
+    const draft = await turn(text);
+    assert.deepEqual(draft.fields, { ...six, [key]: value }, text);
+    assert.equal(draft.nextField, null);
+  }
+  const unclear = await turn('Đổi thu hộ thành 100k hoặc 200k');
+  assert.equal(unclear.nextField, 'codamount');
+  assert.equal(unclear.fields.codamount, undefined);
+  assert.equal((await turn('450k', unclear.fields)).fields.codamount, 450000);
+  assert.equal((await turn('Sửa số điện thoại thành 0912')).nextField, 'receiverphone');
+  assert.equal((await turn('Sửa cân nặng thành 505g')).nextField, 'weight');
+  assert.equal((await turn('Đổi địa chỉ thành 10 đường A')).nextField, 'receiveraddress');
+  assert.equal((await turn('Xác nhận tạo vận đơn')).status, 'UNSUPPORTED');
+  assert.deepEqual((await turn('Tạo đơn mới')).fields, {});
+  assert.equal(calls, 0);
+  assert.equal(await count(), before);
+});
+
 test('six-field order uses the authenticated shop, warehouse measures and reprices', async () => {
   const shop = await as('shop.an');
   const endpoint = '/api/shipments';

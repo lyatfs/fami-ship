@@ -39,6 +39,19 @@ export function attachShipmentDraft(dialog, demo, request, refreshQuote) {
   const edited = new Set();
   const controller = new AbortController();
   const submit = form.querySelector('[type=submit]');
+  submit.textContent = 'Xác nhận tạo vận đơn';
+  let readingInline = false;
+  // A chat response may still change the shipping fee or COD. Only the
+  // confirmation button on this form may submit the reviewed values.
+  form.addEventListener('submit', event => {
+    if (submit.disabled || event.submitter !== submit) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  });
+  form.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && event.target.tagName === 'INPUT' && !event.isComposing) event.preventDefault();
+  });
   form.querySelector('.form-grid').insertAdjacentHTML('afterbegin', `
     <div class="field full" data-draft-tools>
       <details>
@@ -86,13 +99,16 @@ export function attachShipmentDraft(dialog, demo, request, refreshQuote) {
       status.textContent = draft?.issues?.[0]?.message || 'Chưa đọc được tin nhắn. Hãy nhập lại.';
       return false;
     }
+    const kept = [];
     for (const name of shopFields) {
       if (!edited.has(name)) field(name).value = draft.fields[name] ?? '';
+      else if (draft.fields[name] != null && String(draft.fields[name]) !== field(name).value.trim()) kept.push(name);
     }
     refreshQuote(form);
-    status.textContent = draft.question || 'Kiểm tra các ô đã điền trước khi lưu.';
+    status.textContent = kept.length ? 'Đã giữ các ô bạn sửa tay. Hãy kiểm tra lại trước khi lưu.' :
+      draft.question || 'Kiểm tra các ô đã điền trước khi lưu.';
     button.textContent = draft.question ? 'Trả lời Chopper' : 'Tạo bản nháp';
-    return true;
+    return { fields: context(), kept };
   }
 
   button.addEventListener('click', async () => {
@@ -102,7 +118,7 @@ export function attachShipmentDraft(dialog, demo, request, refreshQuote) {
       input.focus();
       return;
     }
-    input.readOnly = button.disabled = submit.disabled = true;
+    readingInline = input.readOnly = button.disabled = submit.disabled = true;
     status.textContent = 'Đang đọc tin nhắn…';
     try {
       const draft = await request('/ai/shipment-draft', { method: 'POST', body: { text, context: context() }, signal: controller.signal });
@@ -113,14 +129,26 @@ export function attachShipmentDraft(dialog, demo, request, refreshQuote) {
     } catch (err) {
       if (!controller.signal.aborted) status.textContent = err.message + ' Các ô hiện tại được giữ nguyên.';
     } finally {
-      input.readOnly = button.disabled = submit.disabled = false;
+      readingInline = input.readOnly = button.disabled = submit.disabled = false;
     }
   });
 
   function applyFromChat(draft) {
-    if (button.disabled) throw new Error('Hãy đợi bản nháp trong biểu mẫu xử lý xong.');
+    if (readingInline) throw new Error('Hãy đợi bản nháp trong biểu mẫu xử lý xong.');
     return applyDraft(draft);
   }
   applyFromChat.context = context;
+  applyFromChat.setChatPending = (pending) => {
+    if (readingInline || controller.signal.aborted) return false;
+    button.disabled = submit.disabled = pending;
+    return true;
+  };
+  applyFromChat.clearSuggestions = () => {
+    if (readingInline) return;
+    for (const name of shopFields) if (!edited.has(name)) field(name).value = '';
+    input.value = status.textContent = '';
+    button.textContent = 'Tạo bản nháp';
+    refreshQuote(form);
+  };
   return applyFromChat;
 }

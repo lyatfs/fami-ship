@@ -35,7 +35,7 @@ Xem [hướng dẫn cước, KPI, phân trang và thanh toán mô phỏng](opera
 
 ## Trợ lý điền vận đơn
 
-Đăng nhập tài khoản Shop và chọn **Tạo vận đơn** trên Dashboard hoặc trong **Đơn hàng → Danh sách vận đơn**. Có thể mở linh vật Chopper để đọc mô tả rồi chọn **Điền vào biểu mẫu**. Các ô đã sửa tay được giữ lại. Đóng biểu mẫu sẽ xóa bản nháp và đoạn chat. Chỉ nút **Lưu** mới tạo vận đơn. Tài khoản Quản lý không có quyền tạo đơn.
+Đăng nhập tài khoản Shop, mở Chopper và nhập mô tả đơn. Chopper tự mở biểu mẫu khi đọc được thông tin, điền các ô và hỏi tiếp phần còn thiếu. Bạn cũng có thể chọn **Tạo vận đơn** để nhập tay. Đóng biểu mẫu sẽ xóa bản nháp và đoạn chat. Chỉ nút **Xác nhận tạo vận đơn** mới lưu đơn. Tài khoản Quản lý không có quyền tạo đơn.
 
 `GET /ai/status` yêu cầu đăng nhập, trả về `data.eligible`, `available`, `manualEntryAllowed`, `code` và `retryAt` (thời gian ISO hoặc `null`). Trường `provider` cho biết `fake` hoặc `gemini` nếu có. API đọc cấu hình và hạn mức đã lưu, không gọi Gemini hay xác minh khóa với Google. Khi AI tắt hoặc hết hạn mức, Shop đủ quyền vẫn có thể nhập tay.
 
@@ -66,14 +66,16 @@ API vẫn chấp nhận yêu cầu cũ chỉ có `{ "text": "..." }` với kết
 
 Chạy `npm ci` ở thư mục gốc và trong `backend`. Từ thư mục gốc, chạy `npx playwright install chromium` hoặc đặt `PLAYWRIGHT_CHROMIUM_EXECUTABLE` trỏ đến Chromium có sẵn. Đặt biến môi trường `TEST_DATABASE_URL` tới PostgreSQL riêng có tên kết thúc bằng `_test`, sau đó chạy `npm run test:ai-ui`. **Bộ kiểm thử đặt lại dữ liệu trong cơ sở dữ liệu này.** Bài kiểm thử dùng API thật và mô phỏng phản hồi của nhà cung cấp. Đặt `AI_SCREENSHOTS` nếu cần lưu ảnh vào một thư mục riêng.
 
+Để kiểm thử trình duyệt với Gemini thật, dùng một cơ sở dữ liệu PostgreSQL cục bộ riêng và đặt `TEST_DATABASE_URL` trỏ đến cơ sở dữ liệu có tên kết thúc bằng `_live_test`. Đặt `GEMINI_API_KEY` trong môi trường hoặc `backend/.env`. Từ thư mục gốc chạy `npm run test:ai-live`. **Bài kiểm thử sẽ xóa và nạp lại dữ liệu mẫu trong cơ sở dữ liệu thử, đồng thời dùng hạn mức Gemini.** Bài kiểm tra nhập đơn trên máy tính, đổi COD, hủy đơn, nhập tiếp trên màn hình điện thoại, xác nhận và tải lại trang.
+
 ### Chạy thử trong thư mục backend
 
 Chạy `npm ci` và `npm run db:migrate` trên DB phát triển. Đặt `AI_SHIPMENT_ENABLED=true`, `AI_PROVIDER=fake` trong cấu hình server rồi khởi động lại. Dùng dữ liệu hư cấu và tài khoản shop thử. Chế độ giả lập có bốn câu để kiểm tra.
 
 | Câu | Kết quả |
 | --- | --- |
-| Gửi cho Nguyễn Văn An, 0987654321, 175 Ngõ Quỳnh, Hà Nội, 2 chiếc áo, nặng 500g, thu hộ 450k. | 8 ô khi danh mục có Hà Nội, thiếu khu vực |
-| Gửi An 1 áo, giá 450k, nặng 500g | 3 ô, hỏi COD |
+| Gửi cho Nguyễn Văn An, 0987654321, 175 Ngõ Quỳnh, Hà Nội, 2 chiếc áo, nặng 500g, thu hộ 450k. | Điền đủ 6 ô khi danh mục hỗ trợ địa chỉ Hà Nội |
+| Gửi An 1 áo, giá 450k, nặng 500g | Điền 3 ô, hỏi điện thoại, địa chỉ và khoản thu hộ |
 | Gửi An và Bình ở hai địa chỉ | SPLIT_REQUIRED |
 | Thử quá thời gian | 504 |
 
@@ -109,7 +111,7 @@ Các tài liệu bàn giao trong `docs/ai/` ghi lại kết quả bộ trích xu
 
 ### Xác nhận và gửi lại
 
-Trong form **Tạo vận đơn**, Shop bấm **Tạo bản nháp** để điền gợi ý vào các ô chưa sửa. Nếu chưa rõ COD, nhập số tiền bằng đồng hoặc nhập 0. Các ô đã sửa tay được giữ nguyên. Chỉ nút **Lưu** mới tạo vận đơn. Khi mất phản hồi, bấm **Lưu** lại trên cùng form và giữ nguyên nội dung để dùng lại khóa chống trùng. Đóng form hoặc tải lại trang sẽ mất khóa này. Khi đó hãy kiểm tra danh sách vận đơn trước khi tạo lại.
+Trong biểu mẫu, mở lại Chopper và nhập “Sửa địa chỉ thành 12 Phố Huế, Hà Nội” hoặc “Đổi thu hộ thành 420k”. Các ô đã sửa tay được giữ nguyên. Khi AI đang xử lý, nút xác nhận tạm khóa. Nếu mất phản hồi sau khi bấm **Xác nhận tạo vận đơn**, bấm lại trên cùng biểu mẫu và giữ nguyên nội dung để dùng lại khóa chống trùng. Đóng biểu mẫu hoặc tải lại trang sẽ mất khóa này. Khi đó hãy kiểm tra danh sách vận đơn trước khi tạo lại.
 
 Chỉ gọi `POST /shipments` sau khi Shop xác nhận sáu thông tin. Ví dụ một đơn không thu hộ
 

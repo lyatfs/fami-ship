@@ -29,6 +29,9 @@ OTHER nếu người dùng muốn thao tác khác hoặc dữ liệu không liê
 Chép nguyên văn từng đoạn có căn cứ. Giữ cả nhãn thu hộ và đơn vị.
 phoneRef chỉ lấy ký hiệu điện thoại có sẵn của người nhận. Chép đầy đủ chính xác cả chuỗi [TEL_...] gồm dấu ngoặc và toàn bộ mã; không rút gọn, không sửa ký tự, không trả số điện thoại hay TEL_1. Nếu không xác định được người nhận thì trả null.
 Không suy đoán quận, không tạo mã vùng, không tự đổi số hay đơn vị.
+addressText phải chép toàn bộ địa chỉ nhận liên tiếp, gồm cả quận và tỉnh/thành nếu có trong câu.
+Ví dụ "175 Ngõ Quỳnh, Hà Nội" điền addressText là "175 Ngõ Quỳnh, Hà Nội" và provinceText là "Hà Nội".
+Không bỏ phần tỉnh/thành khỏi addressText khi đã điền provinceText.
 Không đồng nhất giá hàng, khai giá, phí vận chuyển và tiền thu hộ.
 Thiếu thì trả null. Nếu có nhiều cách hiểu, trả null và thêm tên khóa vào ambiguous.
 Một đơn có thể chứa nhiều món hàng. "2 chiếc áo" hoặc "3 quyển sách" là số lượng hàng,

@@ -33,8 +33,35 @@ function parseWeight(value) {
 }
 
 function phone(value) {
-  const s = value.replace(/^(?:sđt|số điện thoại)\s*:?\s*/iu, '').replace(/[ .-]/g, '').replace(/^\+84/, '0');
+  const s = cleaned(value).replace(/^(?:sdt|so dien thoai|dien thoai)\s*:?\s*/, '').replace(/[ .-]/g, '').replace(/^\+84/, '0');
   return /^0\d{9}$/.test(s) ? s : undefined;
+}
+
+// Parse explicit edits locally, without sending the previous draft to Gemini.
+const changes = [
+  ['codamount', /^(?:tien )?(?:thu ho|cod)\b/, parseAmount],
+  ['receiverphone', /^(?:so dien thoai|dien thoai|sdt)(?: nguoi nhan)?\b/, phone],
+  ['weight', /^(?:khoi luong|trong luong|can nang|nang)\b/, parseWeight],
+  ['receiveraddress', /^(?:dia chi|noi giao)(?: giao hang| giao| nhan hang| nhan)?\b/],
+  ['receivername', /^(?:ten nguoi nhan|nguoi nhan|ten)\b/],
+  ['parceldescription', /^(?:mo ta hang hoa|hang hoa|mat hang|san pham|hang)\b/],
+];
+
+function editField(message) {
+  const original = message.normalize('NFC').trim().replace(/\s+/g, ' ').replace(/[.!]+$/, '');
+  const folded = cleaned(original);
+  const prefix = folded.match(/^(?:doi|sua|thay|cap nhat|chinh)(?: lai)?\s+/)?.[0];
+  if (!prefix) return;
+  for (const [field, label, parse] of changes) {
+    const name = folded.slice(prefix.length).match(label)?.[0];
+    if (!name) continue;
+    const tail = folded.slice(prefix.length + name.length);
+    const separator = tail.match(/^\s*(?:(?:thanh|sang|la|con|bang)\s+|[:=]\s*)?/)[0];
+    // Preserve the original Vietnamese spelling of names, addresses and goods.
+    const value = original.slice(prefix.length + name.length + separator.length).trim();
+    if (/(?:\b(?:va|hoac|hay)\s+|[,;]\s*)(?:doi |sua )?(?:cod|thu ho|sdt|so dien thoai|dia chi|khoi luong|ten nguoi nhan|hang hoa)\b/.test(cleaned(value))) return;
+    return { field, value: parse ? parse(value) : value };
+  }
 }
 
 function add(fields, key, value) {
@@ -95,29 +122,39 @@ export async function conversationDraft(db, {text: message, context}, extract, d
   const fields = { ...context };
   const next = nextField(fields, areas);
   const followup = Object.keys(fields).length > 0 && next;
-  const correction = Object.keys(fields).length && cleaned(message).match(/^(?:doi|sua)\s+(?:thu ho|cod)\s+(?:thanh|con)\s+(.+)$/);
-  const amount = correction ? parseVietnameseAmount(correction[1]) : parseAmount(message);
+  const correction = Object.keys(fields).length && editField(message);
+  const amount = parseAmount(message);
   const weight = parseWeight(message);
   const number = phone(message);
-  const start = /^(?:tao (?:van )?don|gui hang)[.!]?$/.test(cleaned(message));
+  const start = /^(?:tao (?:van )?don(?: moi)?|gui hang)[.!]?$/.test(cleaned(message));
+  if (/^(?:huy don|tra don|xoa don|xac nhan|luu don|luu lai|gui di)\b/.test(cleaned(message))) {
+    return { version: 1, status: 'UNSUPPORTED', fields: {}, issues: [] };
+  }
   if (start) {
     for (const key of keys) delete fields[key];
   } else if (correction) {
-    if (amount === undefined) return response(fields, 'codamount');
-    add(fields, 'codamount', amount);
+    const { field, value } = correction;
+    if (!contextSchema.shape[field].safeParse(value).success) {
+      // Require a new answer instead of silently confirming the old value.
+      delete fields[field];
+      return response(fields, field);
+    }
+    fields[field] = value;
   } else if (number) {
     fields.receiverphone = number;
   } else if (weight !== undefined) {
+    if (!contextSchema.shape.weight.safeParse(weight).success) return response(fields, 'weight');
     add(fields, 'weight', weight);
   } else if (amount !== undefined && (next === 'codamount' || parseLabelledMoney(message, 'cod') !== undefined)) {
     add(fields, 'codamount', amount);
   } else if (followup && ((next === 'receiverphone' && /^[+\d .-]+$/.test(message))
       || (next === 'codamount' && !/[,;\n]/.test(message)))) {
     return response(fields, next);
-  } else if (followup && next === 'receiveraddress' && !/\b(?:cod|thu ho)\b|\d+\s*(?:kg|g)\b/.test(cleaned(message))) {
+  } else if (followup && next === 'receiveraddress' && !/\b(?:cod|thu ho|gui cho)\b|\d+\s*(?:kg|g)\b/.test(cleaned(message))) {
     const combined = fields.receiveraddress && !/\d/.test(message) ? fields.receiveraddress + ', ' + message : message;
     add(fields, next, combined);
-  } else if (followup && ['receivername', 'parceldescription'].includes(next) && !/[,;\n]/.test(message)) {
+  } else if (followup && ['receivername', 'parceldescription'].includes(next) && !/[,;\n]/.test(message)
+      && !/\b(?:gui cho|cod|thu ho)\b|\d+\s*(?:kg|g)\b/.test(cleaned(message))) {
     add(fields, next, message);
   } else {
     const draft = await extract();

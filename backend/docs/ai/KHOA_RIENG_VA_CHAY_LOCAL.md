@@ -72,7 +72,7 @@ Với database mới: đăng nhập admin, tạo Shop đang hoạt động, danh
 1. Đăng nhập SHOP, nhấn pet Chopper.
 2. Nếu chưa có khóa, chatbot hiện ô **Khóa API Gemini cá nhân**. Dán khóa, bấm **Lưu khóa**.
 3. Giao diện xóa nội dung ô nhập sau khi gửi. Backend lưu khóa mã hóa; trạng thái chỉ trả 4 ký tự cuối, không trả khóa đầy đủ.
-4. Nhập mô tả vận đơn rồi trả lời các câu hỏi bổ sung. Bấm **Điền vào biểu mẫu** và kiểm tra. Chỉ thao tác xác nhận mới lưu đơn. Đóng biểu mẫu sẽ xóa ngữ cảnh. Lưu khóa chưa kiểm tra quyền gọi Gemini.
+4. Nhập mô tả vận đơn. Chopper tự mở biểu mẫu và hỏi phần còn thiếu. Để sửa, mở lại Chopper và nhập “Đổi thu hộ thành 420k”. Kiểm tra các ô trước khi bấm **Xác nhận tạo vận đơn**. Đóng biểu mẫu sẽ xóa ngữ cảnh. Lưu khóa chưa kiểm tra quyền gọi Gemini.
 5. Đóng/mở chatbot, tải lại trang hoặc khởi động lại backend vẫn dùng khóa đã lưu. Đăng xuất không xóa khóa.
 6. Nhấn **Khóa Gemini** để thay khóa hoặc **Xóa khóa**. Xóa tại đây không thu hồi khóa trên Google AI Studio.
 

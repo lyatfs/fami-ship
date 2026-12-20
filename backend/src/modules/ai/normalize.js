@@ -31,6 +31,20 @@ function dimensions(fragment) {
   if ([length, width, height].every(v => v > 0 && v < 1e8)) return { length, width, height };
 }
 
+// The model may return the street, district and province separately. Only
+// extend a street with adjacent location fragments copied from this message.
+function fullAddress(raw, message) {
+  let address = raw.addressText;
+  const start = message.indexOf(address);
+  for (const part of [raw.districtText, raw.provinceText]) {
+    if (!part || fold(address).endsWith(fold(part))) continue;
+    const tail = message.slice(start + address.length);
+    const separator = tail.match(/^[\s,;–-]+/)?.[0];
+    if (separator && tail.startsWith(separator + part)) address += separator + part;
+  }
+  return address;
+}
+
 export function normalize(input, { maskedText, phoneMap }) {
   const result = Extraction.safeParse(input);
   if (!result.success) throw new Error('AI_INVALID_OUTPUT');
@@ -56,6 +70,7 @@ export function normalize(input, { maskedText, phoneMap }) {
     if (raw[key]) fields[field] = raw[key];
     else if (raw.ambiguous.includes(key)) warn(field, 'AMBIGUOUS', 'Vui lòng kiểm tra và nhập lại thông tin này.');
   }
+  if (raw.addressText) fields.receiveraddress = fullAddress(raw, maskedText);
   if (raw.phoneRef && phoneMap.size === 1 && !/\b(?:nguoi gui|shop|ben gui)\b/.test(text)
       && /\b(?:gui|giao|nguoi nhan|ben nhan)\b/.test(text)) {
     fields.receiverphone = phoneMap.get(raw.phoneRef);

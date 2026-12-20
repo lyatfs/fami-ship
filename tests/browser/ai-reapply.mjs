@@ -13,6 +13,7 @@ try {
  assert.equal(await page.locator('[name=receivername]').inputValue(),'An');
  await page.locator('[name=codamount]').fill('420000');await openChat();await page.locator('.pet-apply').click();assert.equal(await page.locator('[name=codamount]').inputValue(),'420000');
  await openChat();await page.locator('#pet-input').fill('Yêu cầu lỗi');await page.locator('#pet-input').press('Enter');await page.getByText('Test provider failure',{exact:true}).waitFor();assert(await page.locator('.pet-apply').isEnabled());await page.locator('.pet-apply').click();assert.equal(await page.locator('[name=codamount]').inputValue(),'420000');
+ assert.equal(await page.locator('#pet-input').inputValue(),'Yêu cầu lỗi');
  assert.equal(requests,2);assert.deepEqual(errors,[]);
  await page.keyboard.press('Escape');
  await page.locator('#modal[open]').waitFor({state:'hidden'});

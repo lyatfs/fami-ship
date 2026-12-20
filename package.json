@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "node --test --test-isolation=none tests/*.mjs delivery-tests.mjs",
-    "test:ai-ui": "node tests/browser/ai-chat.mjs"
+    "test:ai-ui": "node tests/browser/ai-chat.mjs",
+    "test:ai-live": "node --env-file-if-exists=backend/.env tests/browser/ai-gemini-live.mjs"
   },
   "devDependencies": {
     "playwright": "^1.66.1",
