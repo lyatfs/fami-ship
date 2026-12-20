@@ -1,0 +1,370 @@
+.shipment-pet {
+  position: fixed;
+  right: 24px;
+  bottom: 18px;
+  z-index: 100;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  color: #172942;
+}
+.shipment-pet[hidden],
+.pet-chat[hidden] {
+  display: none !important;
+}
+.pet-launcher {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.pet-launcher img {
+  width: 88px;
+  height: 116px;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 5px #133e3026);
+  transition: transform 0.2s;
+}
+.pet-launcher:hover img {
+  transform: translateY(-5px) rotate(3deg);
+}
+.pet-launcher span {
+  max-width: 150px;
+  padding: 10px 14px;
+  border: 1px solid #c5d7eb;
+  border-radius: 18px 18px 0 18px;
+  background: #fff;
+  color: #075598;
+  font-weight: 650;
+  box-shadow: 0 4px 20px #17294210;
+}
+.pet-launcher[aria-expanded='true'] span {
+  display: none;
+}
+.pet-chat {
+  width: 400px;
+  height: min(570px, calc(100dvh - 156px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #d8e7df;
+  border-radius: 20px;
+  box-shadow: 0 18px 65px #143e352b;
+  margin-bottom: 8px;
+}
+.pet-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 15px;
+  background: #172942;
+  color: #fff;
+}
+.pet-header img {
+  width: 44px;
+  height: 48px;
+  object-fit: contain;
+  background: #ffffffed;
+  border-radius: 50%;
+}
+.pet-header strong {
+  display: block;
+  font-size: 15px;
+}
+.pet-header small {
+  display: block;
+  font-size: 11px;
+  opacity: 0.85;
+}
+.pet-collapse {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: white;
+  font-size: 27px;
+  cursor: pointer;
+  padding: 4px 10px;
+}
+.pet-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px;
+  background: #f6f8fb;
+  overscroll-behavior: contain;
+}
+.pet-message {
+  max-width: 95%;
+  padding: 12px 14px;
+  margin: 0 0 12px;
+  border-radius: 4px 16px 16px;
+  background: #edf3fa;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pet-user {
+  margin-left: auto;
+  background: #e2efff;
+  border-radius: 16px 4px 16px 16px;
+}
+.pet-draft {
+  background: #fff;
+  border: 1px solid #c5d7eb;
+  max-width: 100%;
+}
+.pet-draft dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  font-size: 13px;
+  margin: 12px 0;
+}
+.pet-draft dt,
+.pet-draft dd {
+  margin: 0;
+  padding: 7px 0;
+  border-bottom: 1px solid #e9f1ed;
+}
+.pet-draft dd {
+  font-weight: 600;
+  padding-left: 8px;
+}
+.pet-warning {
+  background: #fff3dc;
+  color: #82500e;
+  padding: 9px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+.pet-apply {
+  width: 100%;
+  background: #0866c6;
+  color: white;
+  border: 0;
+  border-radius: 9px;
+  padding: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.pet-example {
+  background: #fff;
+  border: 1px solid #c5d7eb;
+  color: #075598;
+  border-radius: 20px;
+  padding: 7px 14px;
+  cursor: pointer;
+  margin-bottom: 12px;
+}
+.pet-error {
+  background: #fff0ed;
+  color: #9c332c;
+}
+.pet-footer-note {
+  text-align: center;
+  font-size: 11px;
+  color: #60796f;
+  padding: 8px 12px;
+  border-top: 1px solid #eef2ee;
+}
+.pet-composer {
+  display: grid;
+  grid-template-columns: 1fr 42px;
+  gap: 8px;
+  padding: 10px 14px 12px !important;
+  margin: 0 !important;
+}
+.pet-composer textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;
+  border: 1px solid #c8d9d1;
+  border-radius: 12px;
+  padding: 9px;
+  font: inherit;
+  min-height: 52px;
+}
+.pet-composer button {
+  border: 0;
+  border-radius: 12px;
+  background: #0866c6;
+  color: white;
+  font-size: 22px;
+  cursor: pointer;
+}
+.pet-composer button:disabled {
+  opacity: 0.45;
+  cursor: wait;
+}
+.pet-composer small {
+  grid-column: 1/-1;
+  color: #698077;
+  font-size: 10px;
+}
+.shipment-pet button:focus-visible,
+.shipment-pet textarea:focus-visible {
+  outline: 3px solid #dfac42;
+  outline-offset: 3px;
+}
+.pet-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 600px) {
+  .shipment-pet {
+    right: 12px;
+    bottom: 10px;
+  }
+  .pet-chat {
+    width: min(400px, calc(100vw - 24px));
+    height: min(560px, calc(100dvh - 125px));
+  }
+  .pet-launcher img {
+    height: 88px;
+    width: 65px;
+  }
+  .pet-launcher span {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pet-launcher img {
+    transition: none;
+  }
+}
+
+.pet-availability {
+  padding: 8px 14px;
+  background: #fff3dc;
+  color: #82500e;
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.pet-availability[hidden] {
+  display: none;
+}
+.pet-tools {
+  display: flex;
+  gap: 8px;
+  padding: 8px 14px;
+  border-top: 1px solid #e6eee9;
+}
+.pet-tools button {
+  font: inherit;
+  font-size: 12px;
+  border: 1px solid #c5d7eb;
+  background: white;
+  color: #075598;
+  border-radius: 12px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.pet-tools button:disabled {
+  opacity: 0.5;
+}
+.pet-chat {
+  color: #172942;
+}
+.pet-chat dl {
+  white-space: normal;
+}
+.pet-chat .pet-apply:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+dialog .shipment-pet {
+  position: static;
+  margin-left: auto;
+}
+dialog .modal-head [data-close] {
+  order: 2;
+}
+dialog .pet-launcher img {
+  width: 38px;
+  height: 44px;
+}
+dialog .pet-chat {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  margin: 0;
+  height: min(570px, calc(100dvh - 48px));
+}
+.pet-messages {
+  min-height: 0;
+}
+@media (max-width: 600px) {
+  dialog .pet-chat {
+    right: 12px;
+    bottom: 12px;
+    height: min(570px, calc(100dvh - 24px));
+  }
+}
+@media (max-height: 650px) {
+  .pet-chat {
+    height: calc(100dvh - 40px);
+    margin-bottom: 0;
+  }
+  .pet-launcher[aria-expanded='true'] {
+    display: none;
+  }
+  .pet-header {
+    padding: 6px 12px;
+  }
+  .pet-composer small {
+    display: none;
+  }
+}
+dialog .pet-launcher span {
+  display: none;
+}
+/* Reserve room in the Shop sidebar so the launcher never masks table actions. */
+@media (min-width: 1024px) {
+  body:has(.shipment-pet:not([hidden])) .role-shop .sidebar {
+    padding-bottom: 6.25rem;
+  }
+  body > .shipment-pet {
+    left: 0;
+    right: auto;
+    width: var(--sidebar-width);
+    bottom: 0.75rem;
+  }
+  body > .shipment-pet .pet-launcher {
+    display: flex;
+    margin: 0 auto;
+    gap: 0.25rem;
+  }
+  body > .shipment-pet .pet-launcher img {
+    width: 4rem;
+    height: 5rem;
+  }
+  body > .shipment-pet .pet-launcher span {
+    max-width: 8.25rem;
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+  body > .shipment-pet .pet-chat {
+    position: fixed;
+    left: calc(var(--sidebar-width) + 1rem);
+    bottom: 1rem;
+    height: min(570px, calc(100dvh - 2rem));
+    margin: 0;
+  }
+}
+@media (max-width: 1023px) {
+  body > .shipment-pet .pet-launcher img {
+    width: 52px;
+    height: 68px;
+  }
+  body > .shipment-pet .pet-launcher span {
+    display: none;
+  }
+  .role-shop .workspace-footer {
+    padding-bottom: 5rem;
+  }
+}

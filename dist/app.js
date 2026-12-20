@@ -1,4 +1,5 @@
 import { dashboardData } from './dashboard.js';
+import { mountShipmentPet } from './shipment-pet.js';
 import { attachShipmentDraft, shipmentKey } from './shipment-draft.js';
 import { serializeCSV } from './csv.js';
 import { ROLE_NAMES } from './data.js';
@@ -8,6 +9,7 @@ import { financialRequest, fetchOperations, apiRequest, authToken, clearAuthToke
 const blankState = () => ({ version: 2, users: [], shops: [], facilities: [], serviceAreas: [], routes: [], vehicles: [], shipments: [], parcels: [], tracking: [], pickupTasks: [], pickupTaskParcels: [], receipts: [], trips: [], tripParcels: [], deliveryTasks: [], deliveryAttempts: [], returns: [], returnHandovers: [], incidents: [], codTransactions: [], cashHandovers: [], settlements: [], rolePermissions: {}, audit: [] });
 let state = blankState();
 let user = null;
+let shipmentPet, applyCurrentDraft;
 let workspaceError = '';
 let dashboard = null, summary = null, operationsReady = false, readVersion = 0;
 let reportFilters = { from:'', to:'' };
@@ -181,7 +183,7 @@ function shipmentsPage(id) {
     const actions=user.role==='SHOP'?`${parcels.every(p=>p.parcelstatus==='CREATED')?btn('Sửa vận đơn','editShipment',id):''}${parcels.every(p=>['CREATED','PICKUP_ASSIGNED'].includes(p.parcelstatus))?runBtn('Hủy vận đơn','cancelShipment',{shipmentcode:id},'danger',`Hủy vận đơn ${id} và toàn bộ kiện chưa được lấy?`):''}`:user.role==='DISPATCH'&&pickupEligibleParcels(id).length?btn('Phân công lấy','createPickup',id,'primary'):'';
     return head('Chi tiết vận đơn','Theo dõi kiện, nghiệp vụ liên quan và lịch sử trạng thái.',actions)+`<div class="detail-header"><h2 class="mono">${esc(id)}</h2>${tag(shipmentStatus(state,id))}</div><div class="detail-sub"><span>${esc(shopName(s.shopcode))}</span><span>Tạo ${esc(date(s.createddate))}</span><span>${parcels.length} kiện</span></div><div class="section cols-2">${panel('Người gửi',infoGrid([['Họ tên',esc(s.sendername)],['Số điện thoại',esc(s.senderphone)],['Địa chỉ',esc(s.senderaddress)]]))}${panel('Người nhận',infoGrid([['Họ tên',esc(s.receivername)],['Số điện thoại',esc(s.receiverphone)],['Địa chỉ',esc(s.receiveraddress)]]))}</div><div class="section cols-2">${panel('Vận chuyển & tài chính',infoGrid([['Nguồn đơn',fmt(s.ordersource)],['Mã đơn ngoài',fmt(s.externalordercode)],['Loại dịch vụ',s.servicetype==='STANDARD'?'Tiêu chuẩn':fmt(s.servicetype)],['COD',esc(money(s.codamount))],['Giá trị khai báo',esc(money(s.declaredvalue))],['Cước dự kiến',s.estimatedshippingfee==null?'—':esc(money(s.estimatedshippingfee))],['Cước hiện tại',s.actualshippingfee==null?'—':esc(money(s.actualshippingfee))],['Khối lượng tính cước',s.billablekg?esc(s.billablekg)+' kg':'—'],['Hạn giao',s.deliverydueat?esc(date(s.deliverydueat)):'—'],['Bên trả phí',esc(label(s.shippingfeepayer))]]))}${panel('Kiện trong vận đơn',parcels.map(p=>`<div class="queue-row"><div>${copy(p.parcelcode)}<small>${esc(p.parceldescription)} · ${esc(p.weight)} kg</small></div>${tag(p.parcelstatus)}</div>`).join(''))}</div><div class="section split">${panel('Hành trình',timeline(events))}${panel('Nghiệp vụ liên quan',`<div class="stack">${[...state.pickupTasks.filter(x=>x.shipmentcode===id).map(x=>['Lấy hàng',x.pickuptaskcode,'pickups']),...state.deliveryTasks.filter(x=>parcels.some(p=>p.parcelcode===x.parcelcode)).map(x=>['Giao hàng',x.deliverytaskcode,'deliveries']),...state.returns.filter(x=>x.shipmentcode===id).map(x=>['Hoàn hàng',x.returnrequestcode,'returns']),...state.codTransactions.filter(x=>x.shipmentcode===id).map(x=>['COD',x.codtransactioncode,'cod'])].map(([t,c,p])=>`<div class="queue-row"><span>${t}</span>${link(p,c)}</div>`).join('')||empty()}</div>`)}</div>`;
   }
-  return head('Vận đơn','Tạo, tra cứu và theo dõi vận đơn trong phạm vi được cấp.',user.role==='SHOP'?btn('Tạo vận đơn','createShipment','','primary'):'')+table(rows,[{key:'shipmentcode',title:'Mã vận đơn',render:s=>link('shipments',s.shipmentcode)},{key:'shopcode',title:'Shop',render:s=>esc(shopName(s.shopcode))},{key:'receivername',title:'Người nhận',render:s=>esc(s.receivername)},{key:'createddate',title:'Ngày tạo',render:s=>esc(date(s.createddate))},{key:'codamount',title:'COD',render:s=>esc(money(s.codamount))},{key:'shipmentstatus',title:'Trạng thái',render:s=>tag(shipmentStatus(state,s.shipmentcode))}],{status:s=>shipmentStatus(state,s.shipmentcode),search:s=>`${s.shipmentcode} ${s.externalordercode} ${s.receivername} ${s.receiverphone} ${s.shopcode}`,dateValue:s=>s.createddate});
+  return head('Vận đơn',user.role==='SHOP'?'Tạo, tra cứu và theo dõi vận đơn của Shop.':'Tra cứu và theo dõi vận đơn trong phạm vi được cấp. Chỉ tài khoản Shop được tạo vận đơn.',user.role==='SHOP'?btn('Tạo vận đơn','createShipment','','primary'):'')+table(rows,[{key:'shipmentcode',title:'Mã vận đơn',render:s=>link('shipments',s.shipmentcode)},{key:'shopcode',title:'Shop',render:s=>esc(shopName(s.shopcode))},{key:'receivername',title:'Người nhận',render:s=>esc(s.receivername)},{key:'createddate',title:'Ngày tạo',render:s=>esc(date(s.createddate))},{key:'codamount',title:'COD',render:s=>esc(money(s.codamount))},{key:'shipmentstatus',title:'Trạng thái',render:s=>tag(shipmentStatus(state,s.shipmentcode))}],{status:s=>shipmentStatus(state,s.shipmentcode),search:s=>`${s.shipmentcode} ${s.externalordercode} ${s.receivername} ${s.receiverphone} ${s.shopcode}`,dateValue:s=>s.createddate});
 }
 
 function pickupsPage(id) {
@@ -448,7 +450,24 @@ function refreshQuote(element) {
   },300);
 }
 
-function openModal(type,id='') {
+function canCreateShipment() {
+  return Boolean(user?.role === 'SHOP' && user.shops?.length && canView(user, 'shipments', state));
+}
+
+async function openPetShipment(draft, isCurrent) {
+  if (!canCreateShipment() || saving) throw new Error('Chưa thể mở biểu mẫu tạo vận đơn.');
+  if (!dialog.open) {
+    if (!await ensureOperations()) throw new Error('Chưa tải được dữ liệu tạo đơn. Hãy thử lại.');
+    if (!isCurrent() || !canCreateShipment()) return;
+    if (!dialog.open) openModal('createShipment', '', true);
+  }
+  if (!applyCurrentDraft || dialog.dataset.action !== 'createShipment') {
+    throw new Error('Hãy đóng biểu mẫu hiện tại trước khi tạo vận đơn.');
+  }
+  if (draft && isCurrent()) applyCurrentDraft(draft);
+}
+
+function openModal(type,id='',fromPet=false) {
   dialog.dataset.size=type==='createShipment'?'wide':'standard';
   if(type==='help') {
     dialog.innerHTML=`<div class="modal-head"><h2 id="modal-title">Làm việc với FAMI Ship</h2><button class="icon-btn" data-close aria-label="Đóng">${icon('close')}</button></div><div class="modal-content"><ol class="help-steps"><li><strong>Chọn phân hệ ở menu trái</strong><p>Các mục con hiển thị theo vai trò và phạm vi tài khoản của bạn.</p></li><li><strong>Tìm đúng công việc cần xử lý</strong><p>Dùng tab trạng thái, từ khóa và khoảng ngày. Lưu bộ lọc để dùng lại ở lần làm việc sau.</p></li><li><strong>Mở chi tiết để thao tác</strong><p>Nhấn mã bản ghi để xem thông tin, lịch sử và các thao tác được phép ở trạng thái hiện tại.</p></li><li><strong>Xuất danh sách khi cần</strong><p>Chọn các dòng, điều chỉnh cột và xuất CSV. Dữ liệu xuất tuân theo bộ lọc và phạm vi đang xem.</p></li></ol><div class="hint">Tài khoản và phiên đăng nhập dùng backend. Dữ liệu nghiệp vụ được lưu trên PostgreSQL.</div></div><div class="modal-foot"><button class="btn primary" data-close>Đã hiểu</button></div>`;
@@ -461,15 +480,25 @@ function openModal(type,id='') {
   const spec=modalSpec(type,id);if(!spec)return;
   dialog.dataset.action=spec.action;dialog.dataset.payload=JSON.stringify(spec.payload);
   dialog.innerHTML=`<div class="modal-head"><h2 id="modal-title">${esc(spec.title)}</h2><button type="button" class="icon-btn" data-close aria-label="Đóng">${icon('close')}</button></div><form id="modal-form"><div class="modal-content"><div class="form-grid">${spec.fields}</div><div class="form-error" id="modal-error" role="alert"></div></div><div class="modal-foot"><button type="button" class="btn" data-close>Hủy</button><button type="submit" class="btn primary">Lưu</button></div></form>`;
-  if(type==='createShipment' && user.role==='SHOP' && state.features?.aiShipment) {
-    attachShipmentDraft(dialog, state.features.aiShipmentDemo, apiRequest, refreshQuote);
+  if (type === 'createShipment' && user.role === 'SHOP') {
+    if (!fromPet) shipmentPet?.reset();
+    const demo = state.features?.aiShipment ? state.features.aiShipmentDemo : null;
+    applyCurrentDraft = attachShipmentDraft(dialog, demo, apiRequest, refreshQuote);
+    shipmentPet?.attach(dialog.querySelector('.modal-head'));
+    dialog.addEventListener('close', () => {
+      applyCurrentDraft = null;
+      shipmentPet?.reset();
+      shipmentPet?.attach(document.body);
+    }, { once: true });
   }
-  dialog.showModal(); dialog.querySelector('input,select,textarea')?.focus();
+  dialog.showModal();
+  dialog.querySelector('#modal-form input, #modal-form select, #modal-form textarea')?.focus();
 }
 
 function render() {
   tableContext=null;
   const {page,id}=key();
+  shipmentPet?.update(user?.usercode + '|' + user?.shops?.[0], page !== 'tracking' && canCreateShipment());
   if(page==='tracking'){app.innerHTML=trackingPage();return;}
   if(!user){app.innerHTML=login();return;}
   if(workspaceError){app.innerHTML=shell(head('Không tải được dữ liệu',workspaceError)+`<div class="error-box"><button class="btn primary" type="button" data-workspace-retry>Thử lại</button></div>`);return;}
@@ -728,6 +757,7 @@ document.addEventListener('change',e=>{
   if(target.matches('[data-column]')){const prefs=listPrefs();prefs.hidden=target.checked?prefs.hidden.filter(k=>k!==target.dataset.column):[...prefs.hidden,target.dataset.column];saveListPrefs(prefs);render();document.querySelector('.column-picker').open=true;return}
 });
 window.addEventListener('hashchange',async()=>{
+  if (dialog.open && applyCurrentDraft) dialog.close();
   clearList();
   if (user && authToken()) {
     try { user = await apiRequest('/auth/me'); await loadWorkspace(); if (operationsReady && ['ADMIN','DISPATCH'].includes(user.role)) await loadAccountData(); }
@@ -737,6 +767,7 @@ window.addEventListener('hashchange',async()=>{
 });
 
 async function initialize() {
+  shipmentPet = mountShipmentPet({ openShipment: openPetShipment });
   sessionStorage.removeItem('fami-ship-user');
   sessionStorage.removeItem('nelms-user');
   sessionStorage.removeItem('fami-ship-login-at');

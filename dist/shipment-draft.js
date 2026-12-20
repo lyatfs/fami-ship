@@ -50,6 +50,7 @@ export function attachShipmentDraft(dialog, demo, request, refreshQuote) {
       <small data-draft-result role="status"></small>
     </div>`);
   const input = form.querySelector('#draft-text');
+  if (demo === null) input.closest('.field').style.display = 'none';
   const button = form.querySelector('[data-draft]');
   const status = form.querySelector('[data-draft-result]');
   dialog.addEventListener('close', () => {
@@ -58,7 +59,13 @@ export function attachShipmentDraft(dialog, demo, request, refreshQuote) {
     input.value = '';
   }, { once: true });
   form.addEventListener('input', e => {
-    if (e.target.name) edited.add(e.target.name);
+    const name = e.target.name;
+    if (name) edited.add(name);
+    // Never replace one side of a manually specified delivery address.
+    if (name === 'receiveraddress' || name === 'deliveryaddress') {
+      edited.add('receiveraddress');
+      edited.add('deliveryaddress');
+    }
   });
   button.addEventListener('click', async () => {
     const text = input.value.trim();
@@ -71,28 +78,38 @@ export function attachShipmentDraft(dialog, demo, request, refreshQuote) {
     status.textContent = 'Đang đọc tin nhắn…';
     try {
       const draft = await request('/ai/shipment-draft', { method: 'POST', body: { text }, signal: controller.signal });
-      if (!dialog.open || !form.isConnected || controller.signal.aborted) return;
-      const values = draftValues(draft, edited, field('receiverprovincecode').value);
-      const messages = [...new Set(draft.issues.map(i => i.message))];
-      if (values) {
-        for (const name of allowed) {
-          if (!edited.has(name)) field(name).value = values[name] ?? initial[name];
-        }
-        refreshQuote(form);
-        messages.unshift('Kiểm tra các ô đã điền và bổ sung thông tin còn thiếu trước khi lưu.');
-        if (draft.districtChoices?.length && !edited.has('receiverdistrictcode') &&
-            field('receiverprovincecode').value === draft.fields.receiverprovincecode) {
-          messages.push('Gợi ý mã quận/huyện nhận ' + draft.districtChoices.map(d => d.name + ' (' + d.code + ')').join(', ') + '.');
-        }
-        input.value = '';
-      } else {
-        messages.push('Các ô hiện tại được giữ nguyên.');
-      }
-      status.textContent = messages.join(' ');
+      if (applyDraft(draft)) input.value = '';
     } catch (err) {
       if (!controller.signal.aborted) status.textContent = err.message + ' Các ô hiện tại được giữ nguyên.';
     } finally {
       input.readOnly = button.disabled = submit.disabled = false;
     }
   });
+
+  function applyDraft(draft) {
+    if (!dialog.open || !form.isConnected || controller.signal.aborted) return false;
+    const values = draftValues(draft, edited, field('receiverprovincecode').value);
+    const messages = [...new Set(draft.issues.map(i => i.message))];
+    if (values) {
+      for (const name of allowed) {
+        if (!edited.has(name)) field(name).value = values[name] ?? initial[name];
+      }
+      refreshQuote(form);
+      messages.unshift('Kiểm tra các ô đã điền và bổ sung thông tin còn thiếu trước khi lưu.');
+      if (draft.districtChoices?.length && !edited.has('receiverdistrictcode') &&
+          field('receiverprovincecode').value === draft.fields.receiverprovincecode) {
+        messages.push('Gợi ý mã quận/huyện nhận ' + draft.districtChoices.map(d => d.name + ' (' + d.code + ')').join(', ') + '.');
+      }
+      input.closest('.field').style.display = '';
+    } else {
+      messages.push('Các ô hiện tại được giữ nguyên.');
+    }
+    status.textContent = messages.join(' ');
+    return Boolean(values);
+  }
+
+  return draft => {
+    if (button.disabled) throw new Error('Hãy đợi bản nháp trong biểu mẫu xử lý xong.');
+    return applyDraft(draft);
+  };
 }

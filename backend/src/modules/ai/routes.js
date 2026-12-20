@@ -7,7 +7,7 @@ import { AppError, invalid } from '../../lib/errors.js';
 import { securedRouter, requirePage } from '../../middleware/auth.js';
 import { requireActiveShop } from '../shipments/service.js';
 import { createShipmentReader } from './reader.js';
-import { buildDraft, draftError, guardedRead, quotaAvailable } from './service.js';
+import { buildDraft, draftError, guardedRead, quotaStatus } from './service.js';
 
 const input = z.strictObject({ text: z.string().trim().min(1).max(1000) });
 const db = { query };
@@ -23,13 +23,26 @@ function draftLimits({ userRpm, shopRpm }) {
 export function aiRoutes(options = {}) {
   const ai = { ...config.ai, ...options };
   const router = securedRouter();
-  const readShipment = ai.enabled && (ai.readShipment || createShipmentReader({ ai, quotaGuard: { run: guardedRead, status: quotaAvailable } }));
+  const readShipment = ai.enabled && (ai.readShipment || createShipmentReader({ ai, quotaGuard: { run: guardedRead, status: quotaStatus } }));
 
-  async function canDraftShipment(user) {
-    return ai.enabled && user.role === 'SHOP' && Boolean(user.shops[0]) && await canView(db, user, 'shipments')
-      && (await query("SELECT 1 FROM shops WHERE shopcode=$1 AND cooperationstatus='ACTIVE'", [user.shops[0]])).rowCount > 0
-      && (ai.provider !== 'gemini' || await quotaAvailable());
+  async function status(user) {
+    const eligible = user.role === 'SHOP' && Boolean(user.shops[0]) && await canView(db, user, 'shipments')
+      && (await query("SELECT 1 FROM shops WHERE shopcode=$1 AND cooperationstatus='ACTIVE'", [user.shops[0]])).rowCount > 0;
+    const base = { eligible, available: false, retryAt: null, manualEntryAllowed: eligible };
+    if (!eligible) return { ...base, code: 'AI_FORBIDDEN' };
+    if (!ai.enabled) return { ...base, code: 'AI_DISABLED' };
+    if (ai.provider === 'fake') return { ...base, provider: 'fake', available: true, code: null };
+    try {
+      return { ...base, provider: 'gemini', ...await quotaStatus() };
+    } catch {
+      return { ...base, code: 'AI_QUOTA_STORE_UNAVAILABLE' };
+    }
   }
+
+  // Checking availability does not contact the model or consume a generation request.
+  router.get('/ai/status', async (req, res) => {
+    res.set('Cache-Control', 'no-store').json({ data: await status(req.user) });
+  });
 
   router.post('/ai/shipment-draft', requirePage('shipments'), async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -62,7 +75,7 @@ export function aiRoutes(options = {}) {
     }
   });
   async function features(user) {
-    const aiShipment = await canDraftShipment(user);
+    const aiShipment = ai.enabled && (await status(user)).available;
     return { aiShipment, aiShipmentDemo: aiShipment && ai.provider === 'fake' };
   }
   return { router, features };

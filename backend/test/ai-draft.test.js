@@ -33,6 +33,32 @@ test('workspace returns scoped operational data alongside the AI feature flags',
   }
 });
 
+test('mascot status checks eligibility, settings and quota without triggering a draft', async () => {
+  const status = async (app, auth = token) => (await app.get('/api/ai/status')
+    .set('Authorization', 'Bearer ' + auth).expect('Cache-Control', 'no-store').expect(200)).body.data;
+  await client().get('/api/ai/status').expect(401);
+  assert.equal((await status(client({ enabled: false }))).code, 'AI_DISABLED');
+  assert.equal((await status(client())).provider, 'fake');
+  const app = client({ provider: 'gemini', apiKey: 'never-return-me', readShipment: () => assert.fail('Provider called') });
+  const denied = await status(app, await login('quanly'));
+  assert.equal(denied.eligible, false);
+  assert.equal(denied.provider, undefined);
+  const available = await status(app);
+  assert.equal(available.available, true);
+  assert.equal(available.provider, 'gemini');
+  assert.doesNotMatch(JSON.stringify(available), /never-return-me/);
+  try {
+    await pool.query("UPDATE ai_quota SET reason='AI_QUOTA_EXHAUSTED', retryat=now()+interval '1 hour' WHERE provider='gemini'");
+    const blocked = await status(app);
+    assert.equal(blocked.available, false);
+    assert.equal(blocked.code, 'AI_QUOTA_EXHAUSTED');
+    assert.ok(Date.parse(blocked.retryAt) > Date.now());
+    assert.equal(blocked.manualEntryAllowed, true);
+  } finally {
+    await pool.query("UPDATE ai_quota SET reason=NULL, retryat=NULL WHERE provider='gemini'");
+  }
+});
+
 test('A–D, T13: draft is read-only, confirmation uses edited values', async () => {
   const app = client();
   assert.equal(await feature(app), true);

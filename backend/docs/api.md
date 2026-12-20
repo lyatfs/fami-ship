@@ -35,6 +35,10 @@ Xem [hướng dẫn cước, KPI, phân trang và thanh toán mô phỏng](opera
 
 ## Trợ lý điền vận đơn
 
+Đăng nhập tài khoản Shop và chọn **Tạo vận đơn** trên Dashboard hoặc trong **Đơn hàng → Danh sách vận đơn**. Có thể mở linh vật Chopper để đọc mô tả rồi chọn **Điền vào biểu mẫu**. Các ô đã sửa tay được giữ lại. Đóng biểu mẫu sẽ xóa bản nháp và đoạn chat. Chỉ nút **Lưu** mới tạo vận đơn. Tài khoản Quản lý không có quyền tạo đơn.
+
+`GET /ai/status` yêu cầu đăng nhập, trả về `data.eligible`, `available`, `manualEntryAllowed`, `code` và `retryAt` (thời gian ISO hoặc `null`). Trường `provider` cho biết `fake` hoặc `gemini` nếu có. API đọc cấu hình và hạn mức đã lưu, không gọi Gemini hay xác minh khóa với Google. Khi AI tắt hoặc hết hạn mức, Shop đủ quyền vẫn có thể nhập tay.
+
 `GET /workspace` giữ nguyên dữ liệu nghiệp vụ và phân trang. `data.features.aiShipment` cho biết trợ lý có sẵn cho Shop hiện tại hay không. `data.features.aiShipmentDemo` bật nhãn mô phỏng khi dùng bộ đọc giả. Chỉ Shop đang hoạt động và có quyền `shipments` mới dùng được.
 
 `POST /ai/shipment-draft` chỉ nhận JSON `{ "text": "..." }` với 1–1.000 ký tự sau khi bỏ khoảng trắng hai đầu. Không gửi mã shop hoặc khóa chống trùng. API không tạo vận đơn. Đọc `data` theo mẫu sau.
@@ -53,6 +57,10 @@ Xem [hướng dẫn cước, KPI, phân trang và thanh toán mô phỏng](opera
 - Chỉ gán các ô chưa sửa có mặt trong `fields`. Tiền tính bằng đồng, cân nặng bằng kg, kích thước bằng cm. Mã và số điện thoại là chuỗi. `districtChoices` nếu có nằm cạnh `fields`, gồm tối đa ba mục `{ code, name }` để người dùng chọn.
 - `SPLIT_REQUIRED` và `UNSUPPORTED` trả `fields: {}`. Hiện thông báo trong `issues` rồi cho nhập lại hoặc nhập tay. Không tự gửi lại khi hủy hoặc lỗi.
 - 401, 403, 404 và 409 lần lượt chỉ mất phiên, thiếu quyền, thiếu liên kết và shop ngừng hoạt động. 422 báo câu sai. 429 có `Retry-After` theo giây. 502 báo kết quả không hợp lệ, 503 báo tắt AI, hết hạn mức hoặc dịch vụ gián đoạn, 504 báo quá thời gian. Mọi trường hợp vẫn có thể mở form thủ công theo quyền hiện hành.
+
+### Kiểm thử linh vật trên trình duyệt
+
+Chạy `npm ci` ở thư mục gốc và trong `backend`. Từ thư mục gốc, chạy `npx playwright install chromium` hoặc đặt `PLAYWRIGHT_CHROMIUM_EXECUTABLE` trỏ đến Chromium có sẵn. Đặt biến môi trường `TEST_DATABASE_URL` tới PostgreSQL riêng có tên kết thúc bằng `_test`, sau đó chạy `npm run test:ai-ui`. **Bộ kiểm thử đặt lại dữ liệu trong cơ sở dữ liệu này.** Bài kiểm thử dùng API thật và mô phỏng phản hồi của nhà cung cấp. Đặt `AI_SCREENSHOTS` nếu cần lưu ảnh vào một thư mục riêng.
 
 ### Chạy thử trong thư mục backend
 

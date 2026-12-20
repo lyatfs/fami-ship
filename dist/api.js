@@ -19,6 +19,7 @@ export async function apiRequest(path, { method = 'GET', body, token = authToken
   if (!response.ok) {
     const error = new Error(payload?.error?.message || `Yêu cầu thất bại (${response.status}).`);
     error.status = response.status;
+    error.retryAfter = response.headers?.get('Retry-After');
     throw error;
   }
   if (idempotencyKey && !payload?.data) throw new Error('Chưa xác nhận giao dịch. Hãy thử lại cùng nội dung.');
