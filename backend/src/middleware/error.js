@@ -19,5 +19,6 @@ export function errorHandler(err, req, res, next) {
   else if (err?.name === 'ZodError') [status, message] = [422, err.issues?.[0]?.message || 'Dữ liệu không hợp lệ.'];
   else if (err?.code && PG_STATUS[err.code]) [status, message] = PG_STATUS[err.code];
   if (status === 500) console.error(`[${traceId}]`, err);
-  res.status(status).json({ error: { code: statusName(status), message, traceId } });
+  res.status(status).json({ error: { code: err instanceof AppError ? err.code : statusName(status), message, traceId,
+    ...(err instanceof AppError && err.manualEntryAllowed ? { manualEntryAllowed: true } : {}) } });
 }

@@ -1,0 +1,1478 @@
+{
+  "info": {
+    "startedAt": "2026-12-20T11:55:48.768Z",
+    "model": "gemini-3.5-flash-lite",
+    "modelRevision": "cb736b2dd3a7732efcb27418736cf4b10e52d9b2",
+    "cpu": "AMD Ryzen AI 9 H 365 w/ Radeon 880M",
+    "platform": "win32",
+    "ready": true,
+    "loadMs": 248,
+    "guard": {
+      "decode": "beam4",
+      "beam": 4,
+      "alpha": 0.6,
+      "word_repair": true,
+      "retone": true,
+      "max_edit": null,
+      "align_max_in": 2,
+      "align_max_out": 4,
+      "align_one_to_one": false,
+      "min_len_ratio": 0.6,
+      "max_len_ratio": 1.8
+    }
+  },
+  "summary": {
+    "baseline": {
+      "calls": 23,
+      "allPass": 21,
+      "fieldsPass": 71,
+      "fieldsTotal": 73,
+      "errors": 0,
+      "medianMs": 1270.6,
+      "meanMs": 1524.3,
+      "p95Ms": 2189.6
+    },
+    "combined": {
+      "calls": 23,
+      "allPass": 20,
+      "fieldsPass": 69,
+      "fieldsTotal": 73,
+      "errors": 0,
+      "medianMs": 1548.6,
+      "meanMs": 1741.3,
+      "p95Ms": 2791.0
+    },
+    "uniqueCases": {
+      "baseline": {
+        "calls": 20,
+        "allPass": 19,
+        "fieldsPass": 63,
+        "fieldsTotal": 64,
+        "errors": 0,
+        "medianMs": 1393.8,
+        "meanMs": 1578.2,
+        "p95Ms": 2189.6
+      },
+      "combined": {
+        "calls": 20,
+        "allPass": 18,
+        "fieldsPass": 61,
+        "fieldsTotal": 64,
+        "errors": 0,
+        "medianMs": 1555.7,
+        "meanMs": 1778.4,
+        "p95Ms": 2791.0
+      }
+    },
+    "paired": {
+      "n": 23,
+      "improved": [],
+      "regressed": [
+        "brand"
+      ],
+      "meanDeltaMs": 217.0
+    },
+    "tfvn": {
+      "medianMs": 283.5,
+      "p95Ms": 410.1,
+      "rejectedNumericChanges": [
+        "unaccented",
+        "abbreviation",
+        "prices",
+        "brand"
+      ]
+    },
+    "byField": {
+      "baseline": {
+        "codamount": {
+          "pass": 21,
+          "total": 23
+        },
+        "declaredvalue": {
+          "pass": 1,
+          "total": 1
+        },
+        "parceldescription": {
+          "pass": 2,
+          "total": 2
+        },
+        "receivername": {
+          "pass": 3,
+          "total": 3
+        },
+        "receiverphone": {
+          "pass": 23,
+          "total": 23
+        },
+        "weight": {
+          "pass": 21,
+          "total": 21
+        }
+      },
+      "combined": {
+        "codamount": {
+          "pass": 21,
+          "total": 23
+        },
+        "declaredvalue": {
+          "pass": 1,
+          "total": 1
+        },
+        "parceldescription": {
+          "pass": 1,
+          "total": 2
+        },
+        "receivername": {
+          "pass": 3,
+          "total": 3
+        },
+        "receiverphone": {
+          "pass": 23,
+          "total": 23
+        },
+        "weight": {
+          "pass": 20,
+          "total": 21
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "clean",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receivername",
+          "want": "An",
+          "got": "An",
+          "pass": true
+        },
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 450000,
+          "got": 450000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1534.46,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "clean",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receivername",
+          "want": "An",
+          "got": "An",
+          "pass": true
+        },
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 450000,
+          "got": 450000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 2766.44,
+      "tfvnMs": 146.86,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "long",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 1200000,
+          "got": 1200000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1562.83,
+      "tfvnMs": 166.61,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "long",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 1200000,
+          "got": 1200000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 2151.26,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "unaccented",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 1200000,
+          "got": 1200000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 2863.48,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "unaccented",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 1200000,
+          "got": 1200000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 2600.64,
+      "tfvnMs": 179.7,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "reordered",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 1200000,
+          "got": 1200000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 2790.99,
+      "tfvnMs": 111.53,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "reordered",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 1200000,
+          "got": 1200000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1259.38,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "abbreviation",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1195.54,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "abbreviation",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1370.05,
+      "tfvnMs": 136.68,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "typo-cod",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1212.11,
+      "tfvnMs": 125,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "typo-cod",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1094.16,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "typo-weight",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1963.58,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "typo-weight",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1375.21,
+      "tfvnMs": 283.54,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "typo-request",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1646.16,
+      "tfvnMs": 306.51,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "typo-request",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 2189.63,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "no-cod",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 0,
+          "got": 0,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1847.82,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "no-cod",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 0,
+          "got": 0,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1722.81,
+      "tfvnMs": 229.6,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "paid",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 0,
+          "got": 0,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1923.75,
+      "tfvnMs": 318.65,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "paid",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 0,
+          "got": 0,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1975.23,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "prices",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 800000,
+          "got": 800000,
+          "pass": true
+        },
+        {
+          "field": "declaredvalue",
+          "want": 1500000,
+          "got": 1500000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 2009.09,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "prices",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 800000,
+          "got": 800000,
+          "pass": true
+        },
+        {
+          "field": "declaredvalue",
+          "want": 1500000,
+          "got": 1500000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 2948.07,
+      "tfvnMs": 498.91,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "brand",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receivername",
+          "want": "Hồng Anh",
+          "got": "Hồng Anh",
+          "pass": true
+        },
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "parceldescription",
+          "want": "1 gói kẹo kera",
+          "got": "1 gói kẹo kera 500g",
+          "pass": false
+        },
+        {
+          "field": "codamount",
+          "want": 1200000,
+          "got": 1200000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": null,
+          "pass": false
+        }
+      ],
+      "totalMs": 1763.41,
+      "tfvnMs": 410.1,
+      "allPass": false,
+      "error": null
+    },
+    {
+      "id": "brand",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receivername",
+          "want": "Hồng Anh",
+          "got": "Hồng Anh",
+          "pass": true
+        },
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "parceldescription",
+          "want": "1 gói kẹo kera",
+          "got": "1 gói kẹo kera",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 1200000,
+          "got": 1200000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1777.44,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "billion-user",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receivername",
+          "want": "hồng anh",
+          "got": "hồng anh",
+          "pass": true
+        },
+        {
+          "field": "receiverphone",
+          "want": null,
+          "got": null,
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": null,
+          "got": null,
+          "pass": true
+        }
+      ],
+      "totalMs": 1270.57,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "billion-user",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receivername",
+          "want": "hồng anh",
+          "got": "hồng anh",
+          "pass": true
+        },
+        {
+          "field": "receiverphone",
+          "want": null,
+          "got": null,
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": null,
+          "got": null,
+          "pass": true
+        }
+      ],
+      "totalMs": 1548.6,
+      "tfvnMs": 370.94,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "ambiguous-price",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": null,
+          "got": null,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1396.43,
+      "tfvnMs": 229.18,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "ambiguous-price",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": null,
+          "got": null,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1153.98,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "conflicting",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": null,
+          "got": null,
+          "pass": true
+        }
+      ],
+      "totalMs": 1147.3,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "conflicting",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": null,
+          "got": null,
+          "pass": true
+        }
+      ],
+      "totalMs": 1444.11,
+      "tfvnMs": 260.5,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "ml-unit",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "parceldescription",
+          "want": "1 chai sữa 250ml",
+          "got": "1 chai sữa 250ml",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 120000,
+          "got": 120000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1464.23,
+      "tfvnMs": 366.19,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "ml-unit",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "parceldescription",
+          "want": "1 chai sữa 250ml",
+          "got": "1 chai sữa 250ml",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 120000,
+          "got": 120000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1135.39,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "slang",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": null,
+          "pass": false
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1274.27,
+      "tfvnMs": null,
+      "allPass": false,
+      "error": null
+    },
+    {
+      "id": "slang",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": null,
+          "pass": false
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1588.67,
+      "tfvnMs": 319.33,
+      "allPass": false,
+      "error": null
+    },
+    {
+      "id": "no-phone",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": null,
+          "got": null,
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1457.7,
+      "tfvnMs": 217.37,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "no-phone",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": null,
+          "got": null,
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1024.89,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "district",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1513.37,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "district",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1484.2,
+      "tfvnMs": 379.72,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "phone-spacing",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1501.63,
+      "tfvnMs": 344.87,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "phone-spacing",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1183.94,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "long-repeat",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 1200000,
+          "got": 1200000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1158.78,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "long-repeat",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 1200000,
+          "got": 1200000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1583.3,
+      "tfvnMs": 409.35,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "typo-cod-repeat",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1414.08,
+      "tfvnMs": 253.02,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "typo-cod-repeat",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": 250000,
+          "pass": true
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1180.46,
+      "tfvnMs": null,
+      "allPass": true,
+      "error": null
+    },
+    {
+      "id": "slang-repeat",
+      "arm": "baseline",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": null,
+          "pass": false
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1155.04,
+      "tfvnMs": null,
+      "allPass": false,
+      "error": null
+    },
+    {
+      "id": "slang-repeat",
+      "arm": "combined",
+      "checks": [
+        {
+          "field": "receiverphone",
+          "want": "0987654321",
+          "got": "0987654321",
+          "pass": true
+        },
+        {
+          "field": "codamount",
+          "want": 250000,
+          "got": null,
+          "pass": false
+        },
+        {
+          "field": "weight",
+          "want": 0.5,
+          "got": 0.5,
+          "pass": true
+        }
+      ],
+      "totalMs": 1484.39,
+      "tfvnMs": 322.33,
+      "allPass": false,
+      "error": null
+    }
+  ]
+}

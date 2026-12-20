@@ -55,20 +55,20 @@ function providerBlock(err) {
   return code ? { code, retryAt: null } : block;
 }
 
-export async function quotaStatus() {
-  const { rows: [state] } = await query("SELECT reason, retryat, retryat<=now() AS expired FROM ai_quota WHERE provider='gemini'");
+export async function quotaStatus(scope = 'gemini') {
+  const { rows: [state] } = await query("SELECT reason, retryat, retryat<=now() AS expired FROM ai_quota WHERE provider=$1", [scope]);
   if (!state) return { available: false, code: 'AI_QUOTA_STORE_UNAVAILABLE', retryAt: null };
   if (state.expired || (!state.reason && !state.retryat)) return { available: true, code: null, retryAt: null };
   return { available: false, code: state.reason ?? 'AI_RATE_LIMITED', retryAt: state.retryat?.toISOString() ?? null };
 }
 
-export async function guardedRead(read) {
-  // One Gemini call at a time across server processes. Never queue behind a slow request.
+export async function guardedRead(read, scope = 'gemini') {
+  // One Gemini call per key at a time across server processes. Never queue behind a slow request.
   const result = await withTx(async client => {
-    const { rows: [state] } = await client.query("SELECT reason, retryat, retryat<=now() AS expired FROM ai_quota WHERE provider='gemini' FOR UPDATE SKIP LOCKED");
+    const { rows: [state] } = await client.query("SELECT reason, retryat, retryat<=now() AS expired FROM ai_quota WHERE provider=$1 FOR UPDATE SKIP LOCKED", [scope]);
     if (!state) throw quotaError('AI_QUOTA_BUSY');
     if (state.expired) {
-      await client.query("UPDATE ai_quota SET reason=NULL, blockedat=NULL, retryat=NULL WHERE provider='gemini'");
+      await client.query("UPDATE ai_quota SET reason=NULL, blockedat=NULL, retryat=NULL WHERE provider=$1", [scope]);
     } else if (state.reason || state.retryat) {
       throw quotaError(state.reason ?? 'AI_RATE_LIMITED', state.retryat?.toISOString());
     }
@@ -77,8 +77,8 @@ export async function guardedRead(read) {
     } catch (err) {
       const block = providerBlock(err);
       if (!block) throw err;
-      const reason = block.code === 'AI_RATE_LIMITED' ? null : block.code;
-      await client.query("UPDATE ai_quota SET reason=$1, blockedat=now(), retryat=$2 WHERE provider='gemini'", [reason, block.retryAt]);
+      const reason = block.code;
+      await client.query("UPDATE ai_quota SET reason=$1, blockedat=now(), retryat=$2 WHERE provider=$3", [reason, block.retryAt, scope]);
       return { block };
     }
   });
@@ -89,6 +89,9 @@ export async function guardedRead(read) {
 
 export function draftError(err, res, timedOut) {
   const code = err.code || err.message;
+  if ([400,401,403].includes(Number(err.status))) {
+    throw Object.assign(new AppError(422, 'Gemini từ chối yêu cầu. Kiểm tra API key, quyền truy cập và model; bạn có thể thay khóa trong chatbot.'), {code:'AI_PROVIDER_REJECTED',manualEntryAllowed:true});
+  }
   if (timedOut || err.name === 'TimeoutError' || code === 'AI_TIMEOUT' || err.status === 504) {
     throw new AppError(504, 'Chưa đọc được câu nhập. Bạn có thể nhập tay hoặc thử lại.');
   }

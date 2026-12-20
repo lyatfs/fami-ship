@@ -1,3 +1,4 @@
+import { parseLabelledMoney as money } from './money.js';
 import { Extraction, parts } from './schema.js';
 
 const fold = value => value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').trim().replace(/\s+/g, ' ');
@@ -11,21 +12,7 @@ function wholeFragment(text, fragment) {
   const before = text.slice(0, index);
   const after = text.slice(index + part.length);
   return !/(?:\w|[-−+]\s*|\d[.,]|\bkhong )$/.test(before)
-    && !/^(?:\w|[.,]\d|\s+(?:k|nghin|ngan|trieu|ty|lan)\b)/.test(after);
-}
-
-function money(fragment, label) {
-  if (!fragment) return;
-  const text = fold(fragment);
-  if (label === 'cod' && /^(khong thu ho|khong cod)$/.test(text)) return 0;
-  const prefix = label === 'cod' ? /^(?:thu ho|cod)\s*[:=]?\s*/ : /^(?:khai gia|gia tri khai bao)\s*[:=]?\s*/;
-  if (!prefix.test(text)) return;
-  const match = text.replace(prefix, '').match(/^(\d{1,3}(?:\.\d{3})+|\d+)\s*(k|nghin|ngan|d|dong|vnd)?$/);
-  if (!match) return;
-  const n = Number(match[1].replaceAll('.', ''));
-  if (!match[2] && n > 0 && n < 1000) return;
-  const amount = n * (['k', 'nghin', 'ngan'].includes(match[2]) ? 1000 : 1);
-  if (Number.isSafeInteger(amount) && amount <= 99999999) return amount;
+    && !/^(?:\w|[.,]\d|\s+(?:k|nghin|ngan|trieu|tr|ty|lan)\b)/.test(after);
 }
 
 function weight(fragment) {
@@ -76,7 +63,8 @@ export function normalize(input, { maskedText, phoneMap }) {
     warn('receiverphone', 'INVALID_PHONE', 'Nhập lại số điện thoại người nhận.');
   }
 
-  const revised = /\b(?:doi thanh|sua thanh|thay bang)\b/.test(text);
+  const revised = /\b(?:doi thanh|sua thanh|thay bang|doi lai|sua lai|tam(?=\s+\d)|khoang|uoc chung)\b/.test(text)
+    || (phoneMap.size > 1 && /\b(?:hay|hoac)\s+\[tel_/i.test(text));
   const changed = revised || /(?:\b(?:hay|hoac)\b|\/)\s*\d/.test(text);
   const cod = money(raw.codText, 'cod');
   if (cod !== undefined && wholeFragment(text, raw.codText) && !changed && !/\b(?:moi|2 lan)\b/.test(text) && text.match(/\b(?:thu ho|cod)\b/g)?.length === 1) fields.codamount = cod;

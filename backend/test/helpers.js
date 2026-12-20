@@ -7,6 +7,8 @@ if (!/^\/[a-zA-Z0-9_]+_test$/.test(testUrl.pathname) || testUrl.pathname === mai
 process.env.DATABASE_URL = testUrl.href;
 process.env.AI_SHIPMENT_ENABLED = 'false';
 process.env.AI_PROVIDER = 'fake';
+process.env.AI_KEY_MODE = 'server';
+delete process.env.AI_KEY_ENCRYPTION_KEY;
 delete process.env.GEMINI_API_KEY;
 process.env.PAYOUT_PROVIDER = 'sandbox';
 process.env.PAYOUT_SANDBOX_RESULT = 'SUCCEEDED';

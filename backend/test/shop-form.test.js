@@ -89,6 +89,9 @@ test('agent remembers the six answers, checks the area and asks for explicit COD
   const oneShot = await turn('Sáng, 0987654321, KTX B3, Hai Bà Trưng, Hà Nội, Áo, 0,5 kg, COD 1tr2');
   assert.equal(oneShot.nextField,null);
   assert.deepEqual(oneShot.fields, {...six,codamount:1200000});
+  const corrected = await turn('Đổi thu hộ thành 420k', oneShot.fields);
+  assert.deepEqual(corrected.fields, {...six,codamount:420000});
+  assert.equal(corrected.nextField, null);
   const uncertain = await turn('Sáng, 0987654321, KTX B3, Hai Bà Trưng, Hà Nội, Áo, 0,5 kg, COD 100k, COD 200k');
   assert.equal(uncertain.nextField,'codamount');
   const invalid = await turn('chưa rõ', uncertain.fields);

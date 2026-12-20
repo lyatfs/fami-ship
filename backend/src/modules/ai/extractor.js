@@ -41,11 +41,14 @@ export function createGeminiExtractor(options = {}) {
 
     signal?.throwIfAborted()
     const text = inputSchema.parse(maskedText)
+    const refs = [...new Set(text.match(/\[TEL_[a-f0-9-]+\]/g) || [])]
+    const phoneRef = { anyOf: [{ type: 'null' }, ...(refs.length ? [{ type: 'string', enum: refs }] : [])] }
+    const requestSchema = { ...responseJsonSchema, properties: { ...responseJsonSchema.properties, phoneRef } }
     const result = await quotaGuard.run(() => {
       signal?.throwIfAborted()
       return client.models.generateContent({
         model, contents: text,
-        config: { systemInstruction: instructions, responseMimeType: 'application/json', responseJsonSchema, abortSignal: signal }
+        config: { systemInstruction: instructions, responseMimeType: 'application/json', responseJsonSchema: requestSchema, abortSignal: signal }
       })
     })
     if (result.candidates?.[0]?.finishReason !== 'STOP' || !result.text?.trim()) {

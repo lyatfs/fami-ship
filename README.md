@@ -2,6 +2,15 @@
 
 Bản web một trang dựng theo tài liệu `NELMS_Dac_ta_he_thong_va_huong_dan_xay_dung_UI.md`. Có các vai trò Shop, Nhân viên lấy hàng, Nhân viên kho, Điều phối, Shipper, Kế toán, Quản lý, Quản trị và trang tra cứu công khai.
 
+## Dùng trợ lý tạo vận đơn
+
+Nếu máy đã có dữ liệu, chạy `npm run db:migrate` trong `backend/` để cập nhật bảng hạn mức và khóa Gemini. Giữ nguyên cấu hình khóa máy chủ hiện tại hoặc bật [khóa riêng theo tài khoản](backend/docs/ai/KHOA_RIENG_VA_CHAY_LOCAL.md) bằng `npm run ai:setup` trong `backend/` rồi khởi động lại API.
+
+1. Trên Windows, sau khi cài đặt và cấu hình lần đầu, mở [start-fami.cmd](start-fami.cmd) để chạy ứng dụng tại `http://127.0.0.1:4173`. Nếu dùng PostgreSQL qua Docker, mở Docker Desktop trước.
+2. Đăng nhập tài khoản Shop, mở Chopper. Nếu dùng khóa cá nhân, nhập khóa Gemini và bấm **Lưu khóa**. Nút **Khóa Gemini** cho phép thay hoặc xóa khóa.
+3. Thử câu “Gửi cho Nguyễn Văn An, 0987654321, 175 Ngõ Quỳnh, Hà Nội, 2 chiếc áo, nặng 500g, thu hộ 450k.” Trả lời câu hỏi bổ sung nếu còn thiếu thông tin.
+4. Bấm **Điền vào biểu mẫu**, kiểm tra và xác nhận. Điền lại khi form đang mở vẫn giữ những ô bạn sửa tay. Đóng form sẽ xóa ngữ cảnh. Backend chỉ lưu vận đơn sau khi xác nhận.
+
 ## Bản giao diện đang dùng
 
 `dist/` chứa UI cũ trước phần giao diện của Hùng, gồm HTML, CSS và JavaScript. Vite dùng trực tiếp `dist/index.html` làm điểm vào; lệnh build tạo bản phát hành ở `build/`. Logic kho/vận tải của Hiếu và giao hàng/COD của Hùng vẫn nằm trong `dist/core.js` và `dist/warehouse/`.
@@ -35,7 +44,7 @@ Các sửa sau kiểm tra độc lập ngày 14/12/2026: lấy hàng có kết q
 
 ## Dùng backend FAMI Ship của nhóm
 
-Nếu nhóm có sẵn trang web FAMI Ship, hãy mở trang đó và đăng nhập. Chỉ máy chạy backend cần cấu hình [khóa Gemini](backend/docs/api.md#trợ-lý-điền-vận-đơn).
+Nếu nhóm có sẵn trang web FAMI Ship, hãy mở trang đó và đăng nhập. Nếu dùng khóa chung, chỉ máy chạy backend cần cấu hình [khóa Gemini](backend/docs/api.md#trợ-lý-điền-vận-đơn).
 
 Nếu muốn chạy giao diện trên máy mình và dùng backend chung, thay địa chỉ ví dụ bên dưới bằng địa chỉ HTTPS của backend FAMI Ship do nhóm cung cấp. Chạy ở thư mục gốc sau khi cài các gói bằng `npm ci`.
 

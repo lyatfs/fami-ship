@@ -1,5 +1,9 @@
 # FAMI Ship Backend
 
+## AI với khóa Gemini riêng cho từng người
+
+Mặc định hệ thống giữ chế độ khóa máy chủ. Để cho phép mỗi tài khoản Shop lưu khóa Gemini riêng, chạy `npm run ai:setup` trong `backend/`, cập nhật cơ sở dữ liệu theo [hướng dẫn](docs/ai/KHOA_RIENG_VA_CHAY_LOCAL.md) rồi khởi động lại backend.
+
 REST API và cơ sở dữ liệu PostgreSQL cho FAMI Ship. Giao diện Vite đọc dữ liệu theo phạm vi tài khoản và ghi nghiệp vụ qua API. Dữ liệu mẫu trong `seed/demo-data.js` chỉ dùng khi chủ động reset cơ sở dữ liệu kiểm thử.
 
 - Node.js + Express 5 + PostgreSQL 16, SQL viết tay (thư mục `migrations/`).
@@ -200,7 +204,7 @@ Mật khẩu chung: `demo123`.
 ## Cấu trúc
 
 ```
-migrations/   schema SQL (001–014)
+migrations/   schema SQL (001–015)
 seed/         dữ liệu mẫu (demo-data.js chép từ ../dist/data.js) và danh mục trạng thái
 scripts/      migrate.js, bootstrap-admin.js, reset.js, clear-bootstrap-catalog.js
 src/lib/      sinh mã, phạm vi dữ liệu, trạng thái, lỗi, phân trang

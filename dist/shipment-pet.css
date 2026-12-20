@@ -378,3 +378,8 @@ dialog .pet-launcher span {
     padding-bottom: 5rem;
   }
 }
+
+.pet-key-settings[hidden],.pet-composer[hidden]{display:none!important}
+.pet-key-settings{padding:12px 16px;background:#f2f8f5;border-bottom:1px solid #d8e7df;max-height:55%;overflow:auto}
+.pet-key-form{display:grid;gap:8px}.pet-key-form label{font-weight:650}.pet-key-form input{box-sizing:border-box;width:100%;padding:9px;border:1px solid #a9c8bd;border-radius:8px;font:inherit}
+.pet-key-form small{font-size:12px;color:#47635a}.pet-key-form>div{display:flex;gap:8px;flex-wrap:wrap}.pet-key-form button{padding:7px 10px;border:1px solid #a9c8bd;border-radius:8px;background:white;color:#174d3d;cursor:pointer}.pet-key-result{margin:0;font-size:12px;overflow-wrap:anywhere}.pet-messages{min-height:60px}

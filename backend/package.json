@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "ai:setup": "node scripts/setup-ai.js",
     "db:migrate": "node scripts/migrate.js",
     "db:bootstrap": "node scripts/bootstrap-admin.js",
     "db:reset": "node scripts/reset.js",

@@ -10,6 +10,8 @@ const labels = {
 };
 const blockedMessages = {
   CHECKING: 'Đang kiểm tra trạng thái trợ lý…',
+  AI_KEY_REQUIRED: 'Nhập khóa Gemini của bạn để dùng trợ lý.',
+  AI_KEY_STORAGE_UNAVAILABLE: 'Chưa thể mở kho khóa Gemini. Bạn vẫn có thể nhập tay.',
   AI_DISABLED: 'Trợ lý chưa được bật. Bạn vẫn có thể nhập tay.',
   AI_FORBIDDEN: 'Tài khoản không được dùng trợ lý tạo đơn.',
   AI_QUOTA_EXHAUSTED: 'Đã hết hạn mức Gemini trong ngày. Hãy chờ được cấp lại.',
@@ -33,9 +35,22 @@ export function mountShipmentPet({ openShipment, formContext }) {
         <button type="button" class="pet-collapse" aria-label="Thu gọn khung chat">−</button>
       </header>
       <div class="pet-availability" role="status" hidden></div>
+      <section class="pet-key-settings" hidden>
+        <form class="pet-key-form">
+          <label for="pet-api-key">Khóa API Gemini cá nhân</label>
+          <input id="pet-api-key" type="password" minlength="20" maxlength="256" autocomplete="off" required>
+          <small>Khóa được mã hóa trên máy chủ và chỉ dùng cho tài khoản của bạn.</small>
+          <div>
+            <button type="submit">Lưu khóa</button>
+            <button type="button" class="pet-key-delete">Xóa khóa</button>
+          </div>
+          <p class="pet-key-result" role="status"></p>
+        </form>
+      </section>
       <div class="pet-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
       <div class="pet-tools">
         <button type="button" class="pet-manual">Tạo vận đơn thủ công</button>
+        <button type="button" class="pet-key-toggle" hidden>Khóa Gemini</button>
         <button type="button" class="pet-refresh">Kiểm tra hạn mức</button>
         <button type="button" class="pet-clear">Hỏi lại từ đầu</button>
       </div>
@@ -56,7 +71,14 @@ export function mountShipmentPet({ openShipment, formContext }) {
   const panel = root.querySelector('.pet-chat'),
     launcher = root.querySelector('.pet-launcher'),
     log = root.querySelector('.pet-messages'),
-    form = root.querySelector('form'),
+    form = root.querySelector('.pet-composer'),
+    keyForm = root.querySelector('.pet-key-form'),
+    keyPanel = root.querySelector('.pet-key-settings'),
+    keyInput = root.querySelector('#pet-api-key'),
+    keyToggle = root.querySelector('.pet-key-toggle'),
+    keyDelete = root.querySelector('.pet-key-delete'),
+    keySubmit = keyForm.querySelector('[type=submit]'),
+    keyResult = root.querySelector('.pet-key-result'),
     input = root.querySelector('textarea'),
     send = form.querySelector('button'),
     banner = root.querySelector('.pet-availability'),
@@ -69,6 +91,7 @@ export function mountShipmentPet({ openShipment, formContext }) {
     busy = false,
     controller,
     statusController,
+    keyController,
     retryTimer,
     availability = { available: false },
     refreshSequence = 0;
@@ -82,6 +105,14 @@ export function mountShipmentPet({ openShipment, formContext }) {
   }
   function setAvailability(status) {
     availability = status;
+    const personal = status.keyMode === 'user';
+    const needsKey = personal && status.code === 'AI_KEY_REQUIRED';
+    keyToggle.hidden = !personal || needsKey;
+    keyDelete.hidden = !status.credential?.configured;
+    keyPanel.hidden = !needsKey;
+    keyInput.value = '';
+    keyResult.textContent = status.credential?.lastFour ? 'Khóa hiện tại kết thúc bằng ' + status.credential.lastFour : '';
+    form.hidden = needsKey;
     send.disabled = busy || !status.available;
     manual.disabled = status.manualEntryAllowed === false;
     root.querySelector('.pet-footer-note').textContent =
@@ -135,6 +166,7 @@ export function mountShipmentPet({ openShipment, formContext }) {
       refreshStatus();
     } else {
       clearTimeout(retryTimer);
+      keyInput.value = '';
       launcher.focus();
     }
   }
@@ -193,11 +225,14 @@ export function mountShipmentPet({ openShipment, formContext }) {
         button.disabled = false;
       }
     } finally {
-      if (!draft && valid()) button.disabled = false;
+      if (valid()) button.disabled = false;
     }
   }
   function reset() {
     generation++;
+    keyController?.abort();
+    keyController = null;
+    keyDelete.disabled = keySubmit.disabled = false;
     pendingFields = {};
     input.placeholder = 'Nhập mô tả đơn hàng…';
     controller?.abort();
@@ -229,6 +264,39 @@ export function mountShipmentPet({ openShipment, formContext }) {
     };
     log.append(example);
   }
+  async function changeKey(method) {
+    if (!active || keyController || availability.keyMode !== 'user') return;
+    const request = new AbortController();
+    keyController = request;
+    const body = method === 'PUT' ? { apiKey: keyInput.value.trim() } : undefined;
+    keyInput.value = '';
+    keyDelete.disabled = keySubmit.disabled = true;
+    keyResult.textContent = 'Đang cập nhật…';
+    const timeout = setTimeout(() => request.abort(), 10000);
+    try {
+      await apiRequest('/ai/credential', { method, body, signal: request.signal });
+      if (keyController === request) await refreshStatus();
+    } catch (error) {
+      if (keyController === request)
+        keyResult.textContent = error.name === 'AbortError' ? 'Hãy kiểm tra lại trạng thái khóa.' : error.message;
+    } finally {
+      clearTimeout(timeout);
+      if (keyController === request) {
+        keyController = null;
+        keyDelete.disabled = keySubmit.disabled = false;
+      }
+    }
+  }
+  keyForm.onsubmit = (event) => {
+    event.preventDefault();
+    changeKey('PUT');
+  };
+  keyDelete.onclick = () => changeKey('DELETE');
+  keyToggle.onclick = () => {
+    keyPanel.hidden = !keyPanel.hidden;
+    keyInput.value = '';
+    if (!keyPanel.hidden) keyInput.focus();
+  };
   launcher.onclick = () => toggle(panel.hidden);
   root.querySelector('.pet-clear').onclick = () => {
     reset();
@@ -257,7 +325,8 @@ export function mountShipmentPet({ openShipment, formContext }) {
     e.preventDefault();
     const text = input.value.trim();
     if (!text || busy || !active || statusController || !availability.available) return;
-    for (const button of log.querySelectorAll('.pet-apply')) button.disabled = true;
+    const previous = log.querySelector('.pet-apply:not(:disabled)');
+    if (previous) previous.disabled = true;
     message(text, 'pet-user');
     input.value = '';
     input.oninput();
@@ -276,13 +345,14 @@ export function mountShipmentPet({ openShipment, formContext }) {
       if (controller === request) showDraft(draft);
     } catch (error) {
       if (controller === request) {
+        if (previous) previous.disabled = false;
         message(
           error.name === 'AbortError'
             ? 'Yêu cầu mất quá nhiều thời gian. Hãy thử lại hoặc nhập tay.'
             : error.message,
           'pet-error',
         );
-        if ([401, 403, 404, 409, 429, 503].includes(error.status)) {
+        if ([401, 403, 404, 409, 422, 429, 503].includes(error.status)) {
           const delay = Number(error.retryAfter);
           await refreshStatus();
           if (controller === request && availability.available && error.status === 429 && delay > 0)

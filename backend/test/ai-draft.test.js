@@ -10,7 +10,7 @@ import { NEW_SHIPMENT } from './fixtures.js';
 
 const sample = 'Gửi cho Nguyễn Văn An, 0987654321, 175 Ngõ Quỳnh, Hà Nội, 2 chiếc áo, nặng 500g, thu hộ 450k.';
 const path = '/api/ai/shipment-draft';
-const ai = { enabled: true, provider: 'fake', userRpm: 100, shopRpm: 100 };
+const ai = { keyMode:'server', enabled: true, provider: 'fake', userRpm: 100, shopRpm: 100 };
 const raw = { intent: 'CREATE_ONE', ...Object.fromEntries(parts.map(k => [k, null])), ambiguous: [] };
 const client = options => api({ ai: { ...ai, ...options } });
 let token;

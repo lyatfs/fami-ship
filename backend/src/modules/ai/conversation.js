@@ -1,3 +1,4 @@
+import { parseLabelledMoney, parseVietnameseAmount } from './money.js';
 import { z } from 'zod';
 import { activeAreas, addressArea } from '../shipments/areas.js';
 
@@ -22,16 +23,8 @@ const cleaned = s => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').rep
 
 function parseAmount(value) {
   const input = cleaned(value);
-  if (/^khong( thu ho| cod)?$/.test(input)) return 0;
-  const s = input.replace(/^(?:thu ho|cod)\s*[:=]?\s*/, '').replace(/\s+(?:thu ho|cod)$/, '').replace(/\s*(?:vnd|dong|d)$/, '');
-  const million = s.match(/^(\d+)\s*(?:trieu|tr)\s*(\d{0,3})$/);
-  if (million) return Number(million[1]) * 1000000 + Number(million[2].padEnd(3, '0')) * 1000;
-  const amount = s.match(/^(\d+|\d{1,3}(?:\.\d{3})+)\s*(k|nghin|ngan)?$/);
-  if (amount) {
-    const number = Number(amount[1].replaceAll('.', ''));
-    if (number > 0 && number < 1000 && !amount[2] && !/(?:d|dong|vnd)$/.test(input)) return;
-    return number * (amount[2] ? 1000 : 1);
-  }
+  if (input === 'khong') return 0;
+  return parseLabelledMoney(input, 'cod') ?? parseVietnameseAmount(input);
 }
 
 function parseWeight(value) {
@@ -102,17 +95,21 @@ export async function conversationDraft(db, {text: message, context}, extract, d
   const fields = { ...context };
   const next = nextField(fields, areas);
   const followup = Object.keys(fields).length > 0 && next;
-  const amount = parseAmount(message);
+  const correction = Object.keys(fields).length && cleaned(message).match(/^(?:doi|sua)\s+(?:thu ho|cod)\s+(?:thanh|con)\s+(.+)$/);
+  const amount = correction ? parseVietnameseAmount(correction[1]) : parseAmount(message);
   const weight = parseWeight(message);
   const number = phone(message);
   const start = /^(?:tao (?:van )?don|gui hang)[.!]?$/.test(cleaned(message));
   if (start) {
     for (const key of keys) delete fields[key];
+  } else if (correction) {
+    if (amount === undefined) return response(fields, 'codamount');
+    add(fields, 'codamount', amount);
   } else if (number) {
     fields.receiverphone = number;
   } else if (weight !== undefined) {
     add(fields, 'weight', weight);
-  } else if (amount !== undefined && (next === 'codamount' || /^(?:cod|thu ho|khong thu ho|khong cod)\b/.test(cleaned(message)))) {
+  } else if (amount !== undefined && (next === 'codamount' || parseLabelledMoney(message, 'cod') !== undefined)) {
     add(fields, 'codamount', amount);
   } else if (followup && ((next === 'receiverphone' && /^[+\d .-]+$/.test(message))
       || (next === 'codamount' && !/[,;\n]/.test(message)))) {

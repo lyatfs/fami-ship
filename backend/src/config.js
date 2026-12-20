@@ -10,7 +10,9 @@ function limit(name, fallback) {
 const provider = process.env.AI_PROVIDER?.trim() || 'gemini';
 const gemini = geminiSettings();
 const enabled = process.env.AI_SHIPMENT_ENABLED === 'true';
-if (enabled && provider === 'gemini' && !gemini.apiKey) console.warn('Thiếu GEMINI_API_KEY, đã tắt trợ lý tạo vận đơn.');
+const keyMode = process.env.AI_KEY_MODE?.trim() || 'server';
+if (!['user', 'server'].includes(keyMode)) throw new Error('AI_KEY_MODE không hợp lệ.');
+if (enabled && provider === 'gemini' && keyMode === 'server' && !gemini.apiKey) console.warn('Thiếu GEMINI_API_KEY, đã tắt trợ lý tạo vận đơn.');
 if (enabled && !['fake', 'gemini'].includes(provider)) console.warn('AI_PROVIDER không hợp lệ, đã tắt trợ lý tạo vận đơn.');
 
 export const config = {
@@ -21,8 +23,8 @@ export const config = {
   jwtSecret: process.env.JWT_SECRET || 'change-me',
   jwtTtl: process.env.JWT_TTL || '8h',
   ai: {
-    enabled: enabled && (provider === 'fake' || (provider === 'gemini' && Boolean(gemini.apiKey))),
-    provider, ...gemini,
+    enabled: enabled && (provider === 'fake' || (provider === 'gemini' && (keyMode === 'user' || Boolean(gemini.apiKey)))),
+    provider, ...gemini, keyMode, encryptionKey: process.env.AI_KEY_ENCRYPTION_KEY,
     userRpm: limit('AI_USER_RPM', 10), shopRpm: limit('AI_SHOP_RPM', 30),
   },
 };
