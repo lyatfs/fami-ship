@@ -80,7 +80,7 @@ export function normalize(input, { maskedText, phoneMap }) {
   const changed = revised || /(?:\b(?:hay|hoac)\b|\/)\s*\d/.test(text);
   const cod = money(raw.codText, 'cod');
   if (cod !== undefined && wholeFragment(text, raw.codText) && !changed && !/\b(?:moi|2 lan)\b/.test(text) && text.match(/\b(?:thu ho|cod)\b/g)?.length === 1) fields.codamount = cod;
-  else warn('codamount', 'COD_UNKNOWN', 'Xác nhận số đồng thu hộ hoặc chọn Không thu hộ.');
+  else warn('codamount', 'COD_UNKNOWN', 'Xác nhận số tiền COD bằng đồng hoặc nhập 0 nếu không thu hộ.');
   if (raw.declaredText || raw.ambiguous.includes('declaredText') || /\b(khai gia|gia tri khai bao)\b/.test(text)) {
     const declared = money(raw.declaredText, 'declared');
     if (declared !== undefined && wholeFragment(text, raw.declaredText) && !changed && text.match(/\b(khai gia|gia tri khai bao)\b/g)?.length === 1) fields.declaredvalue = declared;

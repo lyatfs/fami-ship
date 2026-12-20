@@ -1,4 +1,5 @@
 import { dashboardData } from './dashboard.js';
+import { attachShipmentDraft, shipmentKey } from './shipment-draft.js';
 import { serializeCSV } from './csv.js';
 import { ROLE_NAMES } from './data.js';
 import { PAGE_ACCESS, canView, visibleShipments, visibleParcels, visibleByParcel, inScope, shipmentStatus, settlementTotals, blockingIncident, money, date, label } from './core.js';
@@ -428,11 +429,14 @@ function modalSpec(type,id) {
 
 let quoteVersion=0, quoteTimer;
 document.addEventListener('input', e=>{
-  const output=dialog.querySelector('[data-quote]');
-  if(!output || !e.target.form || !dialog.contains(e.target)) return;
+  if(e.target.name && e.target.form && dialog.contains(e.target)) refreshQuote(e.target.form);
+});
+function refreshQuote(element) {
+  const output=element.querySelector('[data-quote]');
+  if(!output) return;
   const version=++quoteVersion;
   clearTimeout(quoteTimer);
-  const form=new FormData(e.target.form);
+  const form=new FormData(element);
   const body=Object.fromEntries(['senderprovincecode','receiverprovincecode','weight','length','width','height'].map(k=>[k,form.get(k)]));
   if(Object.values(body).some(v=>!v)){output.textContent='Nhập đủ mã tỉnh và số đo để xem cước dự kiến.';return;}
   output.textContent='Đang tính cước…';
@@ -442,7 +446,7 @@ document.addEventListener('input', e=>{
       if(version===quoteVersion) output.textContent=`Cước dự kiến ${money(q.fee)} · ${q.billablekg} kg tính cước · Hạn giao ${q.hours} giờ từ lúc tạo. Kho sẽ cập nhật cước theo số đo thực tế.`;
     } catch(error) { if(version===quoteVersion) output.textContent=error.message; }
   },300);
-});
+}
 
 function openModal(type,id='') {
   dialog.dataset.size=type==='createShipment'?'wide':'standard';
@@ -457,6 +461,9 @@ function openModal(type,id='') {
   const spec=modalSpec(type,id);if(!spec)return;
   dialog.dataset.action=spec.action;dialog.dataset.payload=JSON.stringify(spec.payload);
   dialog.innerHTML=`<div class="modal-head"><h2 id="modal-title">${esc(spec.title)}</h2><button type="button" class="icon-btn" data-close aria-label="Đóng">${icon('close')}</button></div><form id="modal-form"><div class="modal-content"><div class="form-grid">${spec.fields}</div><div class="form-error" id="modal-error" role="alert"></div></div><div class="modal-foot"><button type="button" class="btn" data-close>Hủy</button><button type="submit" class="btn primary">Lưu</button></div></form>`;
+  if(type==='createShipment' && user.role==='SHOP' && state.features?.aiShipment) {
+    attachShipmentDraft(dialog, state.features.aiShipmentDemo, apiRequest, refreshQuote);
+  }
   dialog.showModal(); dialog.querySelector('input,select,textarea')?.focus();
 }
 
@@ -618,7 +625,8 @@ async function execute(action,payload){
     if (!endpoint) throw new Error(`Thao tác ${action} chưa có API lưu vào cơ sở dữ liệu.`);
     const [method, path, body] = endpoint(payload);
     const finance=/^\/(cash-handovers|settlements)(\/|$)/.test(path);
-    const result = finance ? await financialRequest(user.usercode,path,body) : await apiRequest(path, { method, body });
+    const idempotencyKey = action==='createShipment' ? shipmentKey(dialog.querySelector('#modal-form'),body) : undefined;
+    const result = finance ? await financialRequest(user.usercode,path,body) : await apiRequest(path, { method, body, idempotencyKey });
     mutationCompleted=true;
     await loadWorkspace();
     if (dialog.open) dialog.close();

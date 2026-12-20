@@ -209,6 +209,27 @@ test('shared quota blocks survive a new app, overlapping calls and ordinary 429 
   assert.equal(await feature(app), true);
 });
 
+test('Gemini adapter receives an opaque phone reference and only the Shop receives the restored draft', async () => {
+  const before = await counts();
+  let sent;
+  const app = client({ provider: 'gemini', model: 'test', apiKey: 'test-only', client: { models: {
+    async generateContent(payload) {
+      sent = payload;
+      const phoneRef = payload.contents.match(/\[TEL_[a-f0-9-]+\]/)?.[0];
+      const extracted = { ...raw, phoneRef, receiverName: 'Nguyễn Văn An', codText: 'thu hộ 450k', provinceText: 'Hà Nội' };
+      return { candidates: [{ finishReason: 'STOP' }], text: JSON.stringify(extracted) };
+    }
+  } } });
+  const { body: { data } } = await post(app).expect(200);
+  assert.doesNotMatch(JSON.stringify(sent), /0987654321/);
+  assert.match(sent.contents, /\[TEL_[a-f0-9-]+\]/);
+  assert.equal(data.fields.receiverphone, '0987654321');
+  assert.equal(data.fields.receiverprovincecode, 'HN');
+  assert.equal(data.fields.codamount, 450000);
+  assert.doesNotMatch(JSON.stringify(data), /\[TEL_/);
+  assert.deepEqual(await counts(), before);
+});
+
 test('Gemini reader shares daily blocks across apps and preserves manual shipment creation', async () => {
   let calls = 0;
   const options = { provider: 'gemini', model: 'test', apiKey: 'test-only', client: { models: {

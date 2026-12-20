@@ -45,7 +45,7 @@ Xem [hướng dẫn cước, KPI, phân trang và thanh toán mô phỏng](opera
     "version": 1,
     "status": "DRAFT",
     "fields": { "receivername": "An", "parceldescription": "1 áo", "weight": 0.5 },
-    "issues": [{ "field": "codamount", "code": "COD_UNKNOWN", "message": "Xác nhận số đồng thu hộ hoặc chọn Không thu hộ." }]
+    "issues": [{ "field": "codamount", "code": "COD_UNKNOWN", "message": "Xác nhận số tiền COD bằng đồng hoặc nhập 0 nếu không thu hộ." }]
   }
 }
 ```
@@ -74,6 +74,8 @@ Hết số dư (402) hoặc thông báo khóa rõ ràng không kèm thời hạn
 Các tài liệu bàn giao trong `docs/ai/` ghi lại kết quả bộ trích xuất độc lập của Sáng trước khi tích hợp. Cấu hình `AI_QUOTA_STATE_PATH` chỉ dành cho chạy bộ trích xuất độc lập trên một máy. API dùng bảng `ai_quota` và không cần tệp trạng thái.
 
 ### Xác nhận và gửi lại
+
+Trong form **Tạo vận đơn**, Shop bấm **Tạo bản nháp** để điền gợi ý vào các ô chưa sửa. Nếu chưa rõ COD, nhập số tiền bằng đồng hoặc nhập 0. Các ô đã sửa tay được giữ nguyên. Chỉ nút **Lưu** mới tạo vận đơn. Khi mất phản hồi, bấm **Lưu** lại trên cùng form và giữ nguyên nội dung để dùng lại khóa chống trùng. Đóng form hoặc tải lại trang sẽ mất khóa này. Khi đó hãy kiểm tra danh sách vận đơn trước khi tạo lại.
 
 Chỉ gọi `POST /shipments` sau khi shop xác nhận 19 ô bắt buộc. Tạo `Idempotency-Key` mới cho lần xác nhận đầu, nên dùng UUID. Khi mất phản hồi, gửi lại cùng khóa và bản sao JSON giữ nguyên kiểu và thứ tự khóa. Không gửi khóa thì không có bảo đảm chống trùng. Hiện khóa có hiệu lực khi bản ghi còn trong DB, chưa có lịch dọn.
 

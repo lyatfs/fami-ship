@@ -3,15 +3,16 @@ const TOKEN_KEY = 'fami-ship-api-token';
 export const authToken = () => sessionStorage.getItem(TOKEN_KEY);
 export const clearAuthToken = () => sessionStorage.removeItem(TOKEN_KEY);
 
-export async function apiRequest(path, { method = 'GET', body, token = authToken(), idempotencyKey } = {}) {
+export async function apiRequest(path, { method = 'GET', body, token = authToken(), idempotencyKey, signal } = {}) {
   let response;
   try {
     response = await fetch(`/api${path}`, {
-      method,
+      method, signal,
       headers: { ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   } catch {
+    signal?.throwIfAborted();
     throw new Error('Không kết nối được backend. Hãy kiểm tra API và PostgreSQL đang chạy.');
   }
   const payload = response.status === 204 ? null : await response.json().catch(() => null);
