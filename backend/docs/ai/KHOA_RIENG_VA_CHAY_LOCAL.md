@@ -106,3 +106,9 @@ Dừng ứng dụng bằng Ctrl+C trong từng terminal. `docker compose stop` d
 - Backend: 276/276 kiểm thử đạt; frontend: 74/74 đạt; build thành công.
 - Trình duyệt: nhập/lưu/tải lại/xóa key, đổi tài khoản, không lưu key trong browser storage; tái sử dụng nút điền biểu mẫu đều đạt.
 - Gemini thật: dùng key đã lưu theo tài khoản tạo bản nháp thành công, COD 1.200.000 đồng. Không lưu vận đơn khi kiểm tra.
+
+## Khởi động nhanh trên Windows
+
+Sau khi cài dependencies, cấu hình `.env` và khởi tạo/migrate database lần đầu, nhấp đúp `start-fami.cmd` ở thư mục gốc repo. File tự bật PostgreSQL, backend và Vite, kiểm tra kết nối rồi mở trang đăng nhập. Không cần build khi chạy bằng Vite.
+
+Launcher dùng lại database tại `backend/.runtime/postgres` nếu có; nếu không, dùng PostgreSQL đã chạy hoặc Docker Compose (cần mở Docker Desktop trước). Không reset/seed dữ liệu. Nếu báo cổng 4173 đang bị chiếm bởi Python, dừng tiến trình Python cũ rồi chạy lại. Các tiến trình chạy nền; đóng tab không dừng dịch vụ. Log nằm trong `backend/.runtime/`.

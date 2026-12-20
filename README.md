@@ -6,6 +6,42 @@ Chạy local, mở pet bằng tài khoản SHOP, nhập khóa Gemini và bấm L
 
 Bản web một trang dựng theo tài liệu `NELMS_Dac_ta_he_thong_va_huong_dan_xay_dung_UI.md`. Có các vai trò Shop, Nhân viên lấy hàng, Nhân viên kho, Điều phối, Shipper, Kế toán, Quản lý, Quản trị và trang tra cứu công khai.
 
+## Cách sử dụng bot AI tạo vận đơn
+
+### Khởi động và mở chatbot
+
+Sau khi hoàn thành [cấu hình lần đầu](backend/docs/ai/KHOA_RIENG_VA_CHAY_LOCAL.md), nhấp đúp **[start-fami.cmd](start-fami.cmd)** tại thư mục gốc. File tự khởi động PostgreSQL, backend, giao diện và mở **http://127.0.0.1:4173**. Nếu dùng database Docker, mở Docker Desktop trước.
+
+Đăng nhập tài khoản **SHOP** đã liên kết với Shop đang hoạt động và có quyền tạo đơn. Nhấn pet **Chopper Giáng sinh** để mở chatbot; nhấn lại pet hoặc nút **−** để thu gọn. Tài khoản quản lý/admin không hiện pet dành cho Shop.
+
+### Nhập API key riêng
+
+1. Lần đầu mở chatbot, nhập key của bạn vào ô **API key Gemini của bạn** rồi bấm **Lưu khóa**.
+2. Backend lưu khóa mã hóa theo tài khoản đăng nhập; mở lại trang, đăng xuất hoặc khởi động lại ứng dụng vẫn giữ khóa. Không cần ghi Gemini key vào mã nguồn hay đưa lên Git.
+3. Muốn thay khóa, nhấn **Khóa Gemini**, nhập khóa mới và lưu. **Xóa khóa đã lưu** chỉ xóa khỏi backend, không thu hồi khóa trên Google.
+
+Lưu khóa thành công chưa xác nhận khóa có dùng được với Gemini; hệ thống kiểm tra khi gửi mô tả đơn đầu tiên. Giữ `backend/.env` cùng database để đọc được các khóa đã lưu.
+
+### Soạn đơn và điền biểu mẫu
+
+1. Nhập thông tin người nhận, số điện thoại, địa chỉ, hàng hóa, khối lượng và tiền thu hộ nếu có. Ví dụ dữ liệu thử nghiệm:
+
+   > Gửi Nguyễn An, SĐT 0987654321, số 3 đường Thanh Nhàn, Hà Nội. Một hộp bánh nặng 500g, thu hộ giúp mình 1 triệu 2.
+
+2. Nhấn **Enter** hoặc nút gửi; **Shift+Enter** để xuống dòng. Chờ AI trả bản nháp.
+3. Kiểm tra các trường AI nhận diện, nhất là số điện thoại, COD và địa chỉ. AI hỗ trợ cách viết tự nhiên/viết tắt nhưng có thể hiểu sai; bổ sung thông tin còn thiếu và xác nhận mã khu vực theo danh mục của hệ thống.
+4. Bấm **Điền vào biểu mẫu** để đưa bản nháp vào màn hình tạo vận đơn. Phần người gửi và nguồn đơn lấy thông tin Shop đăng nhập nếu hồ sơ có đủ dữ liệu; kiểm tra lại các trường còn trống. Dữ liệu người dùng đã sửa trên mẫu được giữ lại.
+5. Kiểm tra và hoàn thiện biểu mẫu rồi bấm lưu/tạo vận đơn. **Điền vào biểu mẫu chưa lưu vận đơn.** Nếu đóng biểu mẫu khi chưa lưu, bạn có thể mở chatbot và bấm điền lại.
+
+### Khi AI không dùng được
+
+- **Chưa có khóa/khóa bị từ chối:** nhập hoặc thay key trong chatbot.
+- **Hết quota:** xem thông báo và thời điểm thử lại, bấm **Kiểm tra hạn mức** khi cần; ứng dụng không tự mua thêm quota hay nâng gói. Có thể chọn **Nhập tay** để tiếp tục tạo đơn.
+- **Thiếu dữ liệu Shop hoặc mã khu vực:** nhờ quản trị cập nhật hồ sơ/danh mục; AI không tự tạo các dữ liệu này.
+- **Lỗi đăng nhập 501:** dùng `start-fami.cmd` hoặc Vite theo hướng dẫn, không chạy giao diện bằng Python `http.server`.
+
+Đóng tab trình duyệt không tắt các dịch vụ chạy nền. Hướng dẫn cài đặt, cấu hình và xử lý lỗi chi tiết nằm trong [tài liệu chạy local với key riêng](backend/docs/ai/KHOA_RIENG_VA_CHAY_LOCAL.md).
+
 ## Bản giao diện đang dùng
 
 `dist/` chứa UI cũ trước phần giao diện của Hùng, gồm HTML, CSS và JavaScript. Vite dùng trực tiếp `dist/index.html` làm điểm vào; lệnh build tạo bản phát hành ở `build/`. Logic kho/vận tải của Hiếu và giao hàng/COD của Hùng vẫn nằm trong `dist/core.js` và `dist/warehouse/`.
@@ -91,3 +127,9 @@ Kiểm thử dashboard: số liệu seed, đơn nhiều kiện, giờ Việt Nam
 ## Trợ lý AI đã hợp nhất
 
 Pet Giáng sinh và API tạo bản nháp chạy trong `dist/` + `backend/` tại gốc repository. Xem [hướng dẫn cấu hình, quota và kiểm thử](backend/docs/ai/TICH_HOP_VA_VAN_HANH.md). Bản `FAMI-Ship-product/` là bản demo cũ, không phải frontend/backend được Vite chạy.
+
+## Khởi động nhanh trên Windows
+
+Sau khi cài dependencies, cấu hình `.env` và khởi tạo/migrate database lần đầu, nhấp đúp `start-fami.cmd` ở thư mục gốc repo. File tự bật PostgreSQL, backend và Vite, kiểm tra kết nối rồi mở trang đăng nhập. Không cần build khi chạy bằng Vite.
+
+Launcher dùng lại database tại `backend/.runtime/postgres` nếu có; nếu không, dùng PostgreSQL đã chạy hoặc Docker Compose (cần mở Docker Desktop trước). Không reset/seed dữ liệu. Nếu báo cổng 4173 đang bị chiếm bởi Python, dừng tiến trình Python cũ rồi chạy lại. Các tiến trình chạy nền; đóng tab không dừng dịch vụ. Log nằm trong `backend/.runtime/`.
