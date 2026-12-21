@@ -1,6 +1,6 @@
 # Chạy FAMI Ship với API key Gemini riêng
 
-Mỗi thành viên chạy frontend, backend và PostgreSQL trên máy mình. Khi mở pet Chopper bằng tài khoản SHOP, nhập API key một lần; backend lưu mã hóa trong PostgreSQL theo tài khoản đang đăng nhập. Không có tài khoản Google hay khóa dùng chung trong repo.
+Mỗi thành viên chạy frontend, backend và PostgreSQL trên máy mình. Khi mở pet Chuppee bằng tài khoản SHOP, nhập API key một lần; backend lưu mã hóa trong PostgreSQL theo tài khoản đang đăng nhập. Không có tài khoản Google hay khóa dùng chung trong repo.
 
 ## 1. Chuẩn bị
 
@@ -69,7 +69,7 @@ Với database mới: đăng nhập admin, tạo Shop đang hoạt động, danh
 
 ## 5. Nhập và dùng key trên chatbot
 
-1. Đăng nhập SHOP, nhấn pet Chopper.
+1. Đăng nhập SHOP, nhấn pet Chuppee.
 2. Nếu chưa có khóa, chatbot hiện ô **API key Gemini của bạn**. Dán khóa, bấm **Lưu khóa**.
 3. Giao diện xóa nội dung ô nhập sau khi gửi. Backend lưu khóa mã hóa; trạng thái chỉ trả 4 ký tự cuối, không trả khóa đầy đủ.
 4. Nhập mô tả vận đơn, gửi cho Gemini; kiểm tra bản nháp rồi bấm **Điền vào biểu mẫu**. Lưu khóa không gọi Gemini để kiểm tra; yêu cầu tạo bản nháp đầu tiên mới xác nhận khóa có quyền dùng model.

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { query } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 const messages = {
-  AI_QUOTA_EXHAUSTED: 'Hạn mức Gemini trong ngày đã hết. Hãy chờ được cấp lại hoặc nhập tay.',
+  AI_QUOTA_EXHAUSTED: 'Hạn mức AI trong ngày đã hết. Hãy chờ được cấp lại hoặc nhập tay.',
   AI_CREDITS_EXHAUSTED: 'Hạn mức tín dụng đã hết. AI đang khóa; bạn vẫn có thể nhập tay.',
   AI_RATE_LIMITED: 'AI đang giới hạn lượt gọi. Hãy chờ rồi thử lại hoặc nhập tay.',
   AI_QUOTA_BUSY: 'AI đang xử lý yêu cầu khác. Vui lòng thử lại sau.',

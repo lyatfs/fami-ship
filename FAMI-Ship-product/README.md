@@ -1,5 +1,7 @@
 # FAMI Ship — bản mẫu giao diện sản phẩm
 
+Bàn giao phần Sáng cho Hiếu/Hùng: [code, hợp đồng sự kiện, kết quả test và phần còn thiếu](handoff/BAN_GIAO_SANG_CHO_HIEU_HUNG.md).
+
 Bản web một trang dựng theo tài liệu `NELMS_Dac_ta_he_thong_va_huong_dan_xay_dung_UI.md`. Có các vai trò Shop, Nhân viên lấy hàng, Nhân viên kho, Điều phối, Shipper, Kế toán, Quản lý, Quản trị và trang tra cứu công khai.
 
 ## Chạy tại máy

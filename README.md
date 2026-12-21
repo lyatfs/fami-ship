@@ -12,7 +12,7 @@ Bản web một trang dựng theo tài liệu `NELMS_Dac_ta_he_thong_va_huong_da
 
 Sau khi hoàn thành [cấu hình lần đầu](backend/docs/ai/KHOA_RIENG_VA_CHAY_LOCAL.md), nhấp đúp **[start-fami.cmd](start-fami.cmd)** tại thư mục gốc. File tự khởi động PostgreSQL, backend, giao diện và mở **http://127.0.0.1:4173**. Nếu dùng database Docker, mở Docker Desktop trước.
 
-Đăng nhập tài khoản **SHOP** đã liên kết với Shop đang hoạt động và có quyền tạo đơn. Nhấn pet **Chopper Giáng sinh** để mở chatbot; nhấn lại pet hoặc nút **−** để thu gọn. Tài khoản quản lý/admin không hiện pet dành cho Shop.
+Đăng nhập tài khoản **SHOP** đã liên kết với Shop đang hoạt động và có quyền tạo đơn. Nhấn pet **Chuppee Giáng sinh** để mở chatbot; nhấn lại pet hoặc nút **−** để thu gọn. Tài khoản quản lý/admin không hiện pet dành cho Shop.
 
 ### Nhập API key riêng
 
@@ -133,3 +133,9 @@ Pet Giáng sinh và API tạo bản nháp chạy trong `dist/` + `backend/` tạ
 Sau khi cài dependencies, cấu hình `.env` và khởi tạo/migrate database lần đầu, nhấp đúp `start-fami.cmd` ở thư mục gốc repo. File tự bật PostgreSQL, backend và Vite, kiểm tra kết nối rồi mở trang đăng nhập. Không cần build khi chạy bằng Vite.
 
 Launcher dùng lại database tại `backend/.runtime/postgres` nếu có; nếu không, dùng PostgreSQL đã chạy hoặc Docker Compose (cần mở Docker Desktop trước). Không reset/seed dữ liệu. Nếu báo cổng 4173 đang bị chiếm bởi Python, dừng tiến trình Python cũ rồi chạy lại. Các tiến trình chạy nền; đóng tab không dừng dịch vụ. Log nằm trong `backend/.runtime/`.
+
+### Chuppee: Gemini và OpenAI
+
+Mở **Khóa AI**, dán API key Gemini hoặc OpenAI rồi lưu. Backend tự nhận diện khóa OpenAI có tiền tố `sk-`; mỗi tài khoản dùng một khóa tại một thời điểm. Có thể thay khóa để chuyển nhà cung cấp. Khóa OpenAI đã lưu trước bản cập nhật cũng được nhận diện khi gửi yêu cầu.
+
+OpenAI mặc định dùng `gpt-4.1-mini`; đổi bằng `OPENAI_MODEL` trong môi trường backend. Chế độ khóa server hỗ trợ `AI_PROVIDER=openai`, `AI_KEY_MODE=server`, `OPENAI_API_KEY`. Khởi động lại backend sau khi thay cấu hình. Cần API key của OpenAI Platform có hạn mức sử dụng API.

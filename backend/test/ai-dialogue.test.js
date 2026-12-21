@@ -1,0 +1,6 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {createDialogueReader} from '../src/modules/ai/dialogue.js';
+test('OpenAI receives full history, draft, latest message and returns updated quantity',async()=>{
+const context={fields:{receivername:'Người kiểm thử',parceldescription:'2 áo phao lông cừu',codamount:100000},pending:null};const history=[{role:'user',content:'Gửi 2 áo phao lông cừu'},{role:'assistant',content:'Đã ghi nhận 2 áo.'}];
+const read=createDialogueReader({provider:'openai',apiKey:'test'},{fetchImpl:async(url,req)=>{const body=JSON.parse(req.body),input=JSON.parse(body.input.replace(/^Return JSON\. Conversation data: /,''));assert.deepEqual(input.history,history);assert.deepEqual(input.currentDraft,context);assert.equal(input.latestMessage,'thêm 1 áo phao lông cừu');assert.equal(body.store,false);return {ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify({fields:{...context.fields,parceldescription:'3 áo phao lông cừu'},question:null,pending:null,goodsPrice:null,review:false})}]}]})};}});
+const result=await read('thêm 1 áo phao lông cừu',undefined,context,history);assert.equal(result.fields.parceldescription,'3 áo phao lông cừu');assert.equal(result.fields.codamount,100000);
+});

@@ -1,0 +1,16 @@
+flowchart TB
+    A([Bắt đầu: DELIVERY_FAILED]) --> B[Shipper trả kiện về kho đích]
+    B --> C{Hiếu/kho đã xác nhận nhận lại?}
+    C -- Chưa --> D[Giữ DELIVERY_FAILED; chờ xác nhận] --> C
+    C -- Rồi --> E[Ghi người/thời điểm nhận; kiện AT_DESTINATION]
+    E --> F{Còn điều kiện giao lại?}
+    F -- Có --> G[Điều phối tạo DeliveryTask mới] --> H[Shipper nhận kiện] --> I([Quay lại Activity 1])
+    F -- Không --> J[Tạo ReturnRequest REQUESTED]
+    J --> K{Quản lý duyệt?}
+    K -- Từ chối --> L[REJECTED; kiện giữ AT_DESTINATION] --> M([Điều phối xử lý tiếp])
+    K -- Duyệt --> N[APPROVED; kiện RETURN_APPROVED; dừng giao chiều đi]
+    N --> O[Hiếu vận chuyển hoàn; RETURN_IN_TRANSIT]
+    O --> P[Hiếu xác nhận kho nhận hoàn; AT_RETURN_FACILITY]
+    P --> Q{ReturnHandover CONFIRMED?}
+    Q -- Không --> R[Giữ tại kho nhận hoàn; xử lý tiếp] --> Q
+    Q -- Có --> S[Hệ thống chuyển COMPLETED và RETURNED] --> T([Kết thúc])

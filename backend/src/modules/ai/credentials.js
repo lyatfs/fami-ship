@@ -5,7 +5,7 @@ import { AppError } from '../../lib/errors.js';
 export function credentialError(code = 'AI_KEY_STORAGE_UNAVAILABLE') {
   const missing = code === 'AI_KEY_REQUIRED';
   return Object.assign(new AppError(missing ? 422 : 503, missing
-    ? 'Nhập và lưu API key Gemini của bạn để dùng trợ lý.'
+    ? 'Nhập và lưu API key Gemini hoặc OpenAI của bạn để dùng trợ lý.'
     : 'Chưa mở được kho khóa AI. Kiểm tra AI_KEY_ENCRYPTION_KEY của backend.'), {code, manualEntryAllowed:true});
 }
 function storageKey(value) {
@@ -27,11 +27,12 @@ export function decryptKey(value,usercode,secret) {
     return Buffer.concat([decipher.update(Buffer.from(body,'base64')),decipher.final()]).toString('utf8');
   } catch {throw credentialError();}
 }
-export const fingerprint = key => 'gemini:key:'+createHash('sha256').update(key).digest('hex');
+export const detectProvider = key => key.startsWith('sk-') ? 'openai' : 'gemini';
+export const fingerprint = key => detectProvider(key)+':key:'+createHash('sha256').update(key).digest('hex');
 export async function keyMetadata(usercode) {
   try {
-    const row=(await query('SELECT lastfour,updatedat FROM ai_user_credentials WHERE usercode=$1',[usercode])).rows[0];
-    return {configured:!!row,lastFour:row?.lastfour ?? null,updatedAt:row?.updatedat ?? null};
+    const row=(await query('SELECT lastfour,updatedat,keyfingerprint FROM ai_user_credentials WHERE usercode=$1',[usercode])).rows[0];
+    return {provider:row?.keyfingerprint?.split(':')[0] ?? null,configured:!!row,lastFour:row?.lastfour ?? null,updatedAt:row?.updatedat ?? null};
   } catch {throw credentialError();}
 }
 export async function saveKey(usercode,apiKey,secret) {
@@ -50,7 +51,8 @@ export async function loadKey(usercode,secret) {
   try {row=(await query('SELECT encryptedkey,keyfingerprint FROM ai_user_credentials WHERE usercode=$1',[usercode])).rows[0];}
   catch {throw credentialError();}
   if(!row)throw credentialError('AI_KEY_REQUIRED');
-  return {apiKey:decryptKey(row.encryptedkey,usercode,secret),scope:row.keyfingerprint};
+  const apiKey=decryptKey(row.encryptedkey,usercode,secret);
+  return {apiKey,provider:detectProvider(apiKey),scope:row.keyfingerprint};
 }
 export async function deleteKey(usercode) {
   try {await query('DELETE FROM ai_user_credentials WHERE usercode=$1',[usercode]);}

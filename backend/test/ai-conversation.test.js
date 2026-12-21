@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {prepareTurn,finishTurn,contextSchema} from '../src/modules/ai/conversation.js';
+import {readWithRules} from '../src/modules/ai/rules.js';
+const turn=async(text,context)=>{const t=prepareTurn(text,context);return finishTurn(t,t.handled?{status:'DRAFT',fields:{},issues:[]}:await readWithRules(t.source));};
+test('compact and prose input give two shirts for An',async()=>{for(const text of ['gui2aochoAn','Gửi cho An hai chiếc áo']){const r=await turn(text);assert.equal(r.fields.receivername,'An');assert.equal(r.fields.parceldescription,'2 áo');}});
+test('same 100k maps to awaited price or COD only',async()=>{for(const pending of ['price','cod']){const r=await turn('100k',{fields:{receivername:'An'},pending});assert.equal(r.fields.receivername,'An');if(pending==='price'){assert.equal(r.goodsPrice,100000);assert.equal(r.fields.codamount,undefined);assert.equal(r.fields.declaredvalue,undefined);}else assert.equal(r.fields.codamount,100000);}});
+test('add and replace quantities across turns',async()=>{let r=await turn('gui2aochoAn');r=await turn('thêm 1 áo',r.context);assert.equal(r.fields.parceldescription,'3 áo');r=await turn('Đổi thành 1 áo',r.context);assert.equal(r.fields.parceldescription,'1 áo');assert.equal(r.fields.receivername,'An');});
+test('unknown address asks clarification and retains known fields',async()=>{const r=await turn('ktbbk',{fields:{receivername:'An',codamount:100000}});assert.equal(r.context.pending,'address');assert.equal(r.fields.receivername,'An');assert.equal(r.fields.codamount,100000);assert.equal(r.fields.receiveraddress,undefined);assert.ok(r.question);});
+test('save requests review only and context rejects injected fields',async()=>{const r=await turn('lưu luôn đi',{fields:{receivername:'An'}});assert.equal(r.review,true);assert.match(r.question,/xác nhận/);assert.equal(contextSchema.safeParse({fields:{shopcode:'OTHER'}}).success,false);});

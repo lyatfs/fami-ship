@@ -1,0 +1,30 @@
+sequenceDiagram
+    autonumber
+    actor Shipper
+    participant D as DeliveryService
+    participant DB as CSDL
+    participant K as Hiếu/kho
+    actor DP as Điều phối
+    participant R as ReturnService
+    actor QL as Quản lý
+    Shipper->>D: submitAttempt(FAILED, failurereason, requestId)
+    D->>DB: Tạo attempt, task FAILED, parcel DELIVERY_FAILED và TrackingEvent
+    Shipper->>K: Trả kiện thực tế
+    K->>DB: Xác nhận nhận lại, ghi returnedtofacilityat/by và parcel AT_DESTINATION
+    alt Đủ điều kiện giao lại
+        DP->>D: Tạo nhiệm vụ giao mới
+        D->>DB: Kiểm tra vùng/kho, số lần, sự cố, nhiệm vụ trùng
+        D->>DB: Tạo DeliveryTask ASSIGNED
+    else Chuyển hoàn
+        DP->>R: Tạo ReturnRequest REQUESTED
+        QL->>R: Duyệt hoặc từ chối
+        alt Duyệt khi parcel AT_DESTINATION
+            R->>DB: APPROVED, parcel RETURN_APPROVED và TrackingEvent
+            R->>K: Gửi yêu cầu hoàn và returnfacilitycode
+            K-->>R: Chuyến hoàn và xác nhận kho nhận hoàn
+            K-->>R: ReturnHandover CONFIRMED
+            R->>DB: Hệ thống phản ánh COMPLETED và RETURNED
+        else Từ chối hoặc chưa đủ điều kiện
+            R-->>DP: REJECTED hoặc lỗi điều kiện
+        end
+    end

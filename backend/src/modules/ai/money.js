@@ -25,8 +25,8 @@ export function parseVietnameseAmount(input) {
 export function parseLabelledMoney(fragment,label) {
   if(!fragment)return;
   const text=fold(fragment);
-  if(label==='cod'&&/^(?:khong|ko|k)\s*(?:thu ho|cod)$/.test(text))return 0;
-  const tag=label==='cod'?'(?:tien\\s+)?(?:thu ho|cod)(?:\\s+giup\\s+(?:minh|toi|em))?':'(?:khai gia|gia tri khai bao)';
+  if(label==='cod'&&/^(?:khong|ko|k)\s*(?:thu ho|(?:thu\s+)?cod)$/.test(text))return 0;
+  const tag=label==='cod'?'(?:tien\\s+)?(?:thu ho|(?:thu\\s+)?cod)(?:\\s+giup\\s+(?:minh|toi|em))?':'(?:khai gia|gia tri khai bao)';
   const prefix=text.match(new RegExp('^'+tag+'\\s*[:=]?\\s*(.+)$'));
   const suffix=label==='cod'?text.match(new RegExp('^(.+?)\\s+'+tag+'$')):null;
   const amount=(prefix||suffix)?.[1];

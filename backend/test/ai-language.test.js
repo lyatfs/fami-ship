@@ -22,3 +22,22 @@ for(const [text,fragment]of [
 ])test('ambiguous or truncated: '+text+' / '+fragment,async()=>assert.equal((await read(text,{codText:fragment})).fields.codamount,undefined));
 test('provider ambiguity is respected even for a recognizable amount',async()=>assert.equal((await read('COD 1tr2',{codText:'COD 1tr2',ambiguous:['codText']})).fields.codamount,undefined));
 for(const amount of ['100tr','1tr2000','1,2tr3','1tr-2','1e6','NaN','1 củ','1 chai','-1tr2'])test('unsupported amount '+amount,()=>assert.equal(parseVietnameseAmount(amount),undefined));
+
+for (const codText of ['thu cod 10tr', 'cod 10tr']) test('reported long order: '+codText, async()=>{
+ const text='gửi Hồng Anh ở số 3 thanh nhàn bạch mai hà nội áo khoác phao lông chuột nặng 10kg, thu cod 10tr';
+ const result=await read(text,{receiverName:'Hồng Anh',weightText:'10kg',codText});
+ assert.equal(result.fields.codamount,10000000);
+ assert.equal(result.fields.weight,10);
+});
+for(const fragment of ['thu cod 10tr','cod 10tr']) test('negated collection is not positive COD: '+fragment,async()=>{
+ const result=await read('Gửi An, không thu cod 10tr',{codText:fragment});
+ assert.equal(result.fields.codamount,undefined);
+});
+test('explicit no collection with thu cod',async()=>assert.equal((await read('Gửi An, không thu cod',{codText:'không thu cod'})).fields.codamount,0));
+
+for (const codText of ['thu 10tr','10tr',null]) test('short COD in KTX order '+codText,async()=>{
+ const text='gửi cường ở ktx đại học bách khoa hà nội 1 áo phao lông chuột dài 5m, thu 10tr';
+ assert.equal((await read(text,{codText})).fields.codamount,10000000);
+});
+for(const phrase of ['thu phí 10tr','thu 10tr phí ship','không thu 10tr','thu 10tr hoặc 12tr','thu 10tr, thu 2tr','thu 10tr, COD 20k'])
+ test('unsafe short collection '+phrase,async()=>assert.equal((await read('Gửi An, '+phrase,{})).fields.codamount,undefined));

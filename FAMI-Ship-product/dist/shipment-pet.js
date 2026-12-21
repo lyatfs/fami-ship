@@ -4,16 +4,16 @@ export function mountShipmentPet({ applyDraft }) {
   const root = document.createElement('aside');
   root.className = 'shipment-pet'; root.hidden = true;
   root.innerHTML = `<section class="pet-chat" id="pet-chat" aria-labelledby="pet-title" hidden>
-    <header class="pet-header"><img src="${petImage}" alt=""><div><strong id="pet-title">Chopper · Trợ lý vận đơn</strong><small>Hỗ trợ điền thông tin đơn hàng</small></div><button type="button" class="pet-collapse" aria-label="Thu gọn khung chat">−</button></header>
+    <header class="pet-header"><img src="${petImage}" alt=""><div><strong id="pet-title">Chuppee · Trợ lý vận đơn</strong><small>Hỗ trợ điền thông tin đơn hàng</small></div><button type="button" class="pet-collapse" aria-label="Thu gọn khung chat">−</button></header>
     <div class="pet-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
     <div class="pet-footer-note">Bạn kiểm tra và xác nhận trước khi tạo đơn.</div>
     <form class="pet-composer"><label class="pet-sr" for="pet-input">Mô tả đơn hàng</label><textarea id="pet-input" maxlength="1000" rows="2" placeholder="Nhập mô tả đơn hàng…" required></textarea><button type="submit" aria-label="Gửi mô tả">➤</button><small><span class="pet-counter">0</span>/1000 · Enter để gửi, Shift+Enter xuống dòng</small></form>
-  </section><button type="button" class="pet-launcher" aria-label="Mở trợ lý Chopper" aria-expanded="false" aria-controls="pet-chat"><span>Tạo đơn cùng mình nhé!</span><img src="${petImage}" alt="Chopper Giáng sinh"></button>`;
+  </section><button type="button" class="pet-launcher" aria-label="Mở trợ lý Chuppee" aria-expanded="false" aria-controls="pet-chat"><span>Tạo đơn cùng mình nhé!</span><img src="${petImage}" alt="Chuppee Giáng sinh"></button>`;
   document.body.append(root);
   const panel = root.querySelector('.pet-chat'), launcher = root.querySelector('.pet-launcher'), log = root.querySelector('.pet-messages'), form = root.querySelector('form'), input = root.querySelector('textarea'), send = form.querySelector('button');
   let controller, owner, active = false, busy = false;
   function message(text, kind = '') { const el = document.createElement('div'); el.className = `pet-message ${kind}`; el.textContent = text; log.append(el); log.scrollTop = log.scrollHeight; return el; }
-  function toggle(open) { panel.hidden = !open; launcher.setAttribute('aria-expanded', String(open)); launcher.setAttribute('aria-label', open ? 'Thu gọn trợ lý Chopper' : 'Mở trợ lý Chopper'); if (open) input.focus(); else launcher.focus(); }
+  function toggle(open) { panel.hidden = !open; launcher.setAttribute('aria-expanded', String(open)); launcher.setAttribute('aria-label', open ? 'Thu gọn trợ lý Chuppee' : 'Mở trợ lý Chuppee'); if (open) input.focus(); else launcher.focus(); }
   function showDraft(draft, example = false) {
     if (draft.status !== 'DRAFT' || !draft.fields || typeof draft.fields !== 'object') { message('Chưa đọc được một đơn hàng rõ ràng. Hãy mô tả từng đơn hoặc nhập tay.'); return; }
     const fields = Object.fromEntries(Object.entries(draft.fields).filter(([name,value]) => name in labels && ['string','number'].includes(typeof value)));
@@ -28,7 +28,7 @@ export function mountShipmentPet({ applyDraft }) {
     apply.onclick = () => { if (!active) return; applyDraft(fields); toggle(false); };
     card.append(apply); log.scrollTop = log.scrollHeight;
   }
-  function reset() { controller?.abort(); controller = null; busy = false; send.disabled = false; input.value = ''; root.querySelector('.pet-counter').textContent = '0'; log.replaceChildren(); panel.hidden = true; launcher.setAttribute('aria-expanded','false'); launcher.setAttribute('aria-label','Mở trợ lý Chopper');
+  function reset() { controller?.abort(); controller = null; busy = false; send.disabled = false; input.value = ''; root.querySelector('.pet-counter').textContent = '0'; log.replaceChildren(); panel.hidden = true; launcher.setAttribute('aria-expanded','false'); launcher.setAttribute('aria-label','Mở trợ lý Chuppee');
     message('Chào bạn! Hãy mô tả người nhận, địa chỉ, hàng hóa và tiền thu hộ. Mình sẽ giúp bạn điền đơn.');
     const sample = document.createElement('button'); sample.type = 'button'; sample.className = 'pet-example'; sample.textContent = 'Xem ví dụ'; sample.onclick = () => { message('Gửi cho Minh ở Hà Nội, 2 áo thun, nặng 0,5 kg, thu hộ 250.000đ.', 'pet-user'); showDraft({status:'DRAFT',fields:{receivername:'Minh',parceldescription:'2 áo thun',weight:0.5,codamount:250000},issues:[{message:'Cần bổ sung: số điện thoại, địa chỉ cụ thể và chọn khu vực.'}]},true); }; log.append(sample);
   }
@@ -40,7 +40,7 @@ export function mountShipmentPet({ applyDraft }) {
   form.onsubmit = async e => {
     e.preventDefault(); const text = input.value.trim(); if (!text || busy || !active) return;
     message(text,'pet-user'); input.value = ''; input.oninput(); busy = true; send.disabled = true;
-    const pending = message('Chopper đang đọc thông tin…');
+    const pending = message('Chuppee đang đọc thông tin…');
     const request = new AbortController(); controller = request; const timeout = setTimeout(() => request.abort(),15000);
     try {
       const token = sessionStorage.getItem('fami-ship-api-token');
