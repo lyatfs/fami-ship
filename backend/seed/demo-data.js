@@ -129,5 +129,24 @@ export function createSeed() {
     { tripcode: 'CH002', routecode: 'RT001', vehiclecode: 'XE002', scheduleddeparture: time(8, 6), scheduledarrival: time(8, 13), tripstatus: 'ARRIVED', parcels: [{ parcelcode: 'K20261208006', parceltripstatus: 'UNLOADED', loadingtime: time(8, 6), unloadingtime: time(8, 13) }] },
     { tripcode: 'CH003', routecode: 'RT004', vehiclecode: 'XE002', scheduleddeparture: time(9, 7), scheduledarrival: time(9, 17), tripstatus: 'PLANNED', parcels: [] },
   ];
+  // A loaded parcel stays at the source until the receiving warehouse unloads it.
+  for (const trip of trips) {
+    const route = ROUTES.find(r => r.routecode === trip.routecode);
+    for (const item of trip.parcels) {
+      const parcel = parcels.find(p => p.parcelcode === item.parcelcode);
+      const event = tracking.find(e => e.parcelcode === item.parcelcode && e.newstatus === parcel.parcelstatus);
+      parcel.currentfacilitycode = item.parceltripstatus === 'LOADED' ? route.sourcefacilitycode : route.destinationfacilitycode;
+      event.facilitycode = parcel.currentfacilitycode;
+      event.occurredat = item.unloadingtime || item.loadingtime;
+    }
+  }
+  for (const parcel of parcels.filter(p => ['AT_TRANSIT_FACILITY','AT_DESTINATION'].includes(p.parcelstatus))) {
+    const event = tracking.find(e => e.parcelcode === parcel.parcelcode && e.newstatus === parcel.parcelstatus);
+    const source = trips.find(t => t.parcels.some(item => item.parcelcode === parcel.parcelcode && item.parceltripstatus === 'UNLOADED'));
+    receipts.push({ warehousereceiptcode: 'PNM'+parcel.parcelcode.slice(-3), parcelcode: parcel.parcelcode,
+      facilitycode: parcel.currentfacilitycode, tripcode: source?.tripcode ?? null, confirmedbyusercode: event.performedbyusercode,
+      receivedat: event.occurredat, parcelcondition: parcel.parcelcondition, reconciliationresult: 'MATCHED',
+      discrepancydescription: 'Phiếu mẫu từ mốc nhận hàng ' + event.trackingeventcode });
+  }
   return { version: 2, users: DEMO_USERS, shops: SHOPS, facilities: FACILITIES, routes: ROUTES, vehicles: VEHICLES, shipments, parcels, tracking, pickupTasks, receipts, trips, deliveryTasks, deliveryAttempts, returns, returnHandovers, incidents, codTransactions, cashHandovers, settlements, rolePermissions: {}, audit: [] };
 }

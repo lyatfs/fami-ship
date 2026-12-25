@@ -50,10 +50,12 @@ export async function createReturn({ client, user, body: p }) {
     throw conflict('Kiện đã có yêu cầu hoàn đang hoạt động.');
   const reason = text(p.returnreason);
   if (!reason) throw invalid('Cần nhập lý do hoàn.');
+  if (!text(p.returnaddress)) throw invalid('Cần nhập địa chỉ nhận lại.');
   const facility = text(p.returnfacilitycode);
   if (!facility) throw invalid('Cần chọn kho nhận hoàn.');
   if (!(await client.query('SELECT 1 FROM facilities WHERE facilitycode = $1', [facility])).rowCount) throw notFound('Kho nhận hoàn không tồn tại.');
   const returnfee = p.returnfee === undefined || p.returnfee === null || p.returnfee === '' ? null : positive(p.returnfee, 'Phí hoàn', true);
+  if (returnfee !== null && !Number.isSafeInteger(returnfee)) throw invalid('Phí hoàn phải là số nguyên đồng.');
   if (p.returnfeepayer !== undefined && !['SHOP', 'RECEIVER'].includes(p.returnfeepayer)) throw invalid('Bên trả phí hoàn không hợp lệ.');
   if (p.returnrecipienttype !== undefined && !['SHOP', 'SENDER'].includes(p.returnrecipienttype)) throw invalid('Bên nhận hoàn không hợp lệ.');
   const attempt = (await client.query(`SELECT a.deliveryattemptcode FROM delivery_attempts a JOIN delivery_tasks t USING (deliverytaskcode)

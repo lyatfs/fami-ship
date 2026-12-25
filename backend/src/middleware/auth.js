@@ -15,7 +15,9 @@ export async function authenticate(req, res, next) {
   if (!token) return next(unauthorized());
   try {
     const { sessionid, user } = await resolveSession(token);
-    req.user = user;
+    const activeRole = req.get('X-Fami-Role');
+    if (activeRole && !user.roles.includes(activeRole)) throw forbidden();
+    req.user = activeRole ? { ...user, role: activeRole } : user;
     req.sessionid = sessionid;
     next();
   } catch (err) {

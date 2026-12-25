@@ -57,7 +57,8 @@ export async function createSettlement({ client, user, body: p }) {
     if (locked.rowCount) throw conflict(`${code} đã nằm trong đợt đối soát đã chốt.`);
     if (!['DELIVERED', 'COMPLETED_MIXED'].includes(s.shipmentstatus)) throw conflict(`${code} chưa hoàn tất giao để đối soát.`);
     const cod = (await client.query('SELECT * FROM cod_transactions WHERE shipmentcode = $1', [code])).rows[0];
-    const returnfee = (await client.query(`SELECT coalesce(sum(returnfee), 0) AS n FROM return_requests WHERE shipmentcode = $1 AND returnfeepayer = 'SHOP'`, [code])).rows[0].n;
+    const returnfee = (await client.query(`SELECT coalesce(sum(returnfee), 0) AS n FROM return_requests
+      WHERE shipmentcode = $1 AND returnfeepayer = 'SHOP' AND returnstatus = 'COMPLETED'`, [code])).rows[0].n;
     details.push({ shipmentcode: code, codtransactioncode: cod?.codtransactioncode ?? null, codincludedamount: cod?.amountcollected ?? 0,
       shippingfeededuction: s.shippingfeepayer === 'SHOP' ? Number(s.actualshippingfee || 0) : 0, returnfeededuction: returnfee, otherdeduction: 0 });
   }

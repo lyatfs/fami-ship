@@ -8,10 +8,13 @@ export function parcelScope(user, alias = 'p', offset = 0) {
     case 'SHOP':
       return { sql: `EXISTS (SELECT 1 FROM shipments ss WHERE ss.shipmentcode = ${alias}.shipmentcode AND ss.shopcode = ANY(${n(1)}))`, params: [user.shops] };
     case 'PICKUP':
-      return { sql: `EXISTS (SELECT 1 FROM pickup_task_parcels sp JOIN pickup_tasks st ON st.pickuptaskcode = sp.pickuptaskcode
-        WHERE sp.parcelcode = ${alias}.parcelcode AND st.assignedusercode = ${n(1)})`, params: [user.usercode] };
-    case 'SHIPPER':
-      return { sql: `EXISTS (SELECT 1 FROM delivery_tasks sd WHERE sd.parcelcode = ${alias}.parcelcode AND sd.shipperusercode = ${n(1)})`, params: [user.usercode] };
+    case 'SHIPPER': {
+      const pickup = `EXISTS (SELECT 1 FROM pickup_task_parcels sp JOIN pickup_tasks st ON st.pickuptaskcode = sp.pickuptaskcode
+        WHERE sp.parcelcode = ${alias}.parcelcode AND st.assignedusercode = ${n(1)})`;
+      const delivery = `EXISTS (SELECT 1 FROM delivery_tasks sd WHERE sd.parcelcode = ${alias}.parcelcode AND sd.shipperusercode = ${n(1)})`;
+      const sql = user.role === 'PICKUP' ? pickup : user.pickupenabled ? `(${pickup} OR ${delivery})` : delivery;
+      return { sql, params: [user.usercode] };
+    }
     case 'WAREHOUSE':
       return { sql: `${alias}.currentfacilitycode = ANY(${n(1)})`, params: [user.facilities] };
     case 'DISPATCH':

@@ -69,7 +69,8 @@ test('R08 unfinished task blocks double assignment, rejects invalid rows atomica
   assert.equal(f.state.pickupTasks.at(-1).taskstatus,'IN_PROGRESS'); f.reject('U006','createPickup',pickup);
   f.reject('U003','pickupHandover',{pickuptaskcode:id});
   f.reject('U003','pickupResult',{pickuptaskcode:id,parcels:[{parcelcode:'K20261208001',pickupresult:'FAILED'}]});
-  f.run('U003','pickupResult',{pickuptaskcode:id,parcels:[{parcelcode:'KTEST002',pickupresult:'FAILED'}]});
+  f.reject('U003','pickupResult',{pickuptaskcode:id,parcels:[{parcelcode:'KTEST002',pickupresult:'FAILED'}]});
+  f.run('U003','pickupResult',{pickuptaskcode:id,parcels:[{parcelcode:'KTEST002',pickupresult:'FAILED',note:'Chưa có hàng'}]});
   assert.equal(f.state.pickupTasks.at(-1).taskstatus,'PICKED_UP');
 });
 

@@ -79,6 +79,15 @@ test('six-field order uses the authenticated shop, warehouse measures and repric
   await picker.post('/api/pickup-tasks/'+task.pickuptaskcode+'/result').send({pickupresult:'SUCCESS'}).expect(200);
   await picker.post('/api/pickup-tasks/'+task.pickuptaskcode+'/handover').expect(200);
   const receipt = {parcelcode:parcel.parcelcode,facilitycode:'HN01',pickuptaskcode:task.pickuptaskcode};
+  for (const measurementreason of ['BULKY','MISMATCH']) {
+    await wh.post('/api/receipts').send({...receipt, measurementreason}).expect(422);
+    await wh.post('/api/receipts').send({...receipt, measurementreason, actualweight:0.5}).expect(422);
+    for (const missing of ['actualweight','actuallength','actualwidth','actualheight']) {
+      const partial = {...receipt, measurementreason, actualweight:0.5, actuallength:50, actualwidth:20, actualheight:20};
+      delete partial[missing];
+      await wh.post('/api/receipts').send(partial).expect(422);
+    }
+  }
   await wh.post('/api/receipts').send({...receipt, actualwidth:10}).expect(422);
   await wh.post('/api/receipts').send(receipt).expect(201);
   const measure='/api/parcels/'+parcel.parcelcode+'/measure';

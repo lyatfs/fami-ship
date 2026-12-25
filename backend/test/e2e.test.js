@@ -27,7 +27,8 @@ test('a COD shipment goes from creation to a paid settlement through the API onl
   assert.equal(await parcelStatus(pc), 'AT_SOURCE_FACILITY');
 
   ok(await dispatch.post(`/api/parcels/${pc}/sort`).send({ finalfacilitycode: 'HCM01' }));
-  const trip = ok(await dispatch.post('/api/trips').send({ routecode: 'RT004', vehiclecode: 'XE003' }), 201);
+  const trip = ok(await dispatch.post('/api/trips').send({ routecode: 'RT004', vehiclecode: 'XE003',
+    scheduleddeparture:'2027-01-02T09:00', scheduledarrival:'2027-01-03T19:00' }), 201);
   ok(await dispatch.post(`/api/trips/${trip.tripcode}/parcels`).send({ parcelcode: pc }));
   ok(await dispatch.post(`/api/trips/${trip.tripcode}/ready`));
   ok(await khoHn.post(`/api/trips/${trip.tripcode}/load`).send({ parcelcode: pc }));
@@ -36,6 +37,12 @@ test('a COD shipment goes from creation to a paid settlement through the API onl
   ok(await khoHcm.post(`/api/trips/${trip.tripcode}/arrive`));
   ok(await khoHcm.post(`/api/trips/${trip.tripcode}/receive`).send({ parcelcode: pc }));
   assert.equal(await parcelStatus(pc), 'AT_DESTINATION');
+
+  const request = {parcelcode:pc, returnfacilitycode:'HN01', returnreason:'Đổi ý', returnaddress:'Hà Nội', returnfee:42000};
+  const cancelled = ok(await dispatch.post('/api/returns').send(request),201);
+  ok(await dispatch.post('/api/returns/'+cancelled.returnrequestcode+'/cancel').send({reason:'Giao tiếp'}));
+  const rejected = ok(await dispatch.post('/api/returns').send(request),201);
+  ok(await mgr.post('/api/returns/'+rejected.returnrequestcode+'/decide').send({decision:'REJECTED'}));
 
   const task = ok(await dispatch.post('/api/delivery-tasks').send({ parcelcode: pc, shipperusercode: 'U007' }), 201);
   assert.equal(await parcelStatus(pc), 'OUT_FOR_DELIVERY');
@@ -51,6 +58,7 @@ test('a COD shipment goes from creation to a paid settlement through the API onl
   const settlement = ok(await acc.post('/api/settlements').send({ shopcode: 'SHOP001', shipmentcodes: [sc] }), 201);
   assert.equal(shipment.estimatedshippingfee, 30000);
   assert.equal(settlement.amountpayable, 170000);
+  assert.equal(settlement.returnfeedeductions, 0);
   ok(await acc.post(`/api/settlements/${settlement.settlementcode}/submit`));
   assert.equal(ok(await mgr.post(`/api/settlements/${settlement.settlementcode}/approve`)).settlementstatus, 'APPROVED');
   const paid = ok(await acc.post(`/api/settlements/${settlement.settlementcode}/paid`));

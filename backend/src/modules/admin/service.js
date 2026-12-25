@@ -15,6 +15,23 @@ const SCOPE_TABLES = {
 
 const list = v => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(x => String(x).trim()).filter(Boolean);
 
+function selectedRoles(body, existing = []) {
+  // Legacy clients send one role. Never silently discard other assignments.
+  if (body.roles === undefined && existing.length > 1) {
+    if (existing.includes(body.role)) return existing;
+    throw invalid('Chọn đầy đủ các vai trò muốn giữ cho tài khoản này.');
+  }
+  const roles = body.roles === undefined ? [body.role] : body.roles;
+  if (!Array.isArray(roles) || !roles.length || roles.some(role => !ROLES.includes(role)))
+    throw invalid('Chọn ít nhất một vai trò hợp lệ.');
+  return [...new Set(roles)];
+}
+
+async function grantRoles(client, usercode, roles) {
+  await client.query(`INSERT INTO user_roles (usercode, rolecode)
+    SELECT $1, unnest($2::varchar[]) ON CONFLICT DO NOTHING`, [usercode, roles]);
+}
+
 async function lockUser(client, usercode) {
   const { rows } = await client.query('SELECT usercode FROM users WHERE usercode = $1 FOR UPDATE', [usercode]);
   if (!rows[0]) throw notFound('Người dùng không tồn tại.');
@@ -26,14 +43,14 @@ export async function createUser({ client, user, body }) {
   const username = text(body.username);
   const fullname = text(body.fullname);
   if (!username || !fullname) throw invalid('Cần tên đăng nhập và họ tên.');
-  if (!ROLES.includes(body.role)) throw invalid('Nhóm người dùng không hợp lệ.');
+  const roles = selectedRoles(body);
   const password = requirePassword(body.password);
   if ((await client.query('SELECT 1 FROM users WHERE username = $1', [username])).rowCount) throw conflict('Tên đăng nhập đã tồn tại.');
   const usercode = await nextCode(client, 'users', 'usercode', 'U');
   const passwordhash = await bcrypt.hash(password, 12);
   await client.query(`INSERT INTO users (usercode, username, fullname, passwordhash, phonenumber, accountstatus) VALUES ($1,$2,$3,$4,$5,'ACTIVE')`,
     [usercode, username, fullname, passwordhash, text(body.phonenumber) || null]);
-  await client.query('INSERT INTO user_roles (usercode, rolecode) VALUES ($1,$2)', [usercode, body.role]);
+  await grantRoles(client, usercode, roles);
   const created = await loadUserProfile(client, usercode);
   return { status: 201, data: created, entity: usercode, detail: { after: created }, message: 'Đã tạo tài khoản.' };
 }
@@ -61,11 +78,13 @@ export async function changeRole({ client, user, params, body }) {
   requireRole(user, ['ADMIN']);
   const row = await lockUser(client, params.usercode);
   if (row.usercode === user.usercode) throw conflict('Không thể tự đổi vai trò.');
-  if (!ROLES.includes(body.role)) throw invalid('Nhóm người dùng không hợp lệ.');
-  await client.query('DELETE FROM user_roles WHERE usercode = $1', [row.usercode]);
-  await client.query('INSERT INTO user_roles (usercode, rolecode) VALUES ($1,$2)', [row.usercode, body.role]);
+  const roles = selectedRoles(body, row.roles);
+  if (roles.length === row.roles.length && roles.every(role => row.roles.includes(role)))
+    return { data: row, entity: row.usercode, message: 'Vai trò không thay đổi.' };
+  await grantRoles(client, row.usercode, roles);
+  await client.query('DELETE FROM user_roles WHERE usercode=$1 AND NOT (rolecode=ANY($2::varchar[]))', [row.usercode, roles]);
   await revokeUserSessions(client, row.usercode);
-  return { data: await loadUserProfile(client, row.usercode), entity: row.usercode, detail: { before: row.role, after: body.role }, message: 'Đã cập nhật nhóm người dùng demo.' };
+  return { data: await loadUserProfile(client, row.usercode), entity: row.usercode, detail: { before: row.roles, after: roles }, message: 'Đã cập nhật vai trò.' };
 }
 
 export async function setScope({ client, user, params, body }) {

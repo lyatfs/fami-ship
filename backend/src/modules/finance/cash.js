@@ -1,5 +1,5 @@
 import { requireRole } from '../../lib/access.js';
-import { conflict, notFound } from '../../lib/errors.js';
+import { conflict, invalid, notFound } from '../../lib/errors.js';
 import { nextCode } from '../../lib/codes.js';
 import { paged, positive } from '../../lib/list.js';
 
@@ -37,6 +37,7 @@ export async function createCash({ client, user, body: p }) {
   const allocated = (await client.query('SELECT coalesce(sum(allocatedamount), 0) AS n FROM cash_handover_details WHERE codtransactioncode = $1', [cod.codtransactioncode])).rows[0].n;
   const outstanding = cod.amountcollected - allocated;
   const amount = positive(p.amountsubmitted, 'Số tiền nộp');
+  if (!Number.isSafeInteger(amount)) throw invalid('Số tiền nộp phải là số nguyên đồng.');
   if (outstanding <= 0) throw conflict('Giao dịch COD này đã được phân bổ đủ.');
   const cashhandovercode = await nextCode(client, 'cash_handovers', 'cashhandovercode', 'NT');
   await client.query(`INSERT INTO cash_handovers (cashhandovercode, shipperusercode, amountrequired, amountsubmitted, discrepancyamount, submittedat, handoverstatus)

@@ -20,7 +20,8 @@ test('pickup flow from assignment to handover', async () => {
   assert.equal((await dispatch.post('/api/pickup-tasks').send({ shipmentcode: 'VD20261208001', assignedusercode: 'U003', sourcefacilitycode: 'HN01' })).status, 409);
 
   const picker = await as('layhang');
-  assert.equal((await (await as('shipper.hn')).post(`/api/pickup-tasks/${code}/result`).send({ pickupresult: 'SUCCESS' })).status, 403);
+  assert.equal((await (await as('shipper.hn')).post(`/api/pickup-tasks/${code}/result`).send({ pickupresult: 'SUCCESS' })).status, 404);
+  await picker.post(`/api/pickup-tasks/${code}/result`).send({ pickupresult: 'FAILED', note: '  ' }).expect(422);
   assert.equal((await picker.post(`/api/pickup-tasks/${code}/result`).send({ pickupresult: 'SUCCESS' })).status, 200);
   assert.equal(await parcelStatus('K20261208001'), 'PICKED_UP');
 
@@ -31,9 +32,16 @@ test('pickup flow from assignment to handover', async () => {
 
 test('picker must belong to the source facility', async () => {
   const created = await (await as('shop.an')).post('/api/shipments').send(NEW_SHIPMENT);
-  const res = await (await as('dieuphoi')).post('/api/pickup-tasks').send({ shipmentcode: created.body.data.shipmentcode, assignedusercode: 'U008', sourcefacilitycode: 'HN01' });
+  const dispatch = await as('dieuphoi');
+  const input = { shipmentcode: created.body.data.shipmentcode, assignedusercode: 'U007', sourcefacilitycode: 'HN01' };
+  const res = await dispatch.post('/api/pickup-tasks').send(input);
   assert.equal(res.status, 422);
   assert.equal(res.body.error.message, 'Nhân viên lấy không thuộc kho nguồn.');
+  const task = await dispatch.post('/api/pickup-tasks').send({ ...input, assignedusercode:'U008' }).expect(201);
+  const shipper = await as('shipper.hn');
+  const path = '/api/pickup-tasks/' + task.body.data.pickuptaskcode;
+  await shipper.post(path + '/result').send({ pickupresult:'SUCCESS' }).expect(200);
+  await shipper.post(path + '/handover').expect(200);
 });
 
 test('picker only lists their own tasks', async () => {

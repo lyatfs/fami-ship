@@ -15,7 +15,7 @@ adminRoutes.get('/users', async (req, res) => {
   if (req.user.role !== 'ADMIN' && !dispatchPick) throw forbidden();
   const users = await listUserProfiles({ query }, role);
   const data = dispatchPick
-    ? users.map(({ usercode, fullname, role: rl, facilities, areas, accountstatus }) => ({ usercode, fullname, role: rl, facilities, areas, accountstatus }))
+    ? users.map(({ usercode, fullname, facilities, areas, accountstatus, pickupenabled }) => ({ usercode, fullname, role, facilities, areas, accountstatus, pickupenabled }))
     : users;
   res.json({ data });
 });

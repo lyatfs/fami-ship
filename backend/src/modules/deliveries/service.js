@@ -37,7 +37,7 @@ export async function getDeliveryTask(db, user, code) {
 
 async function assertShipper(client, usercode, parcel, deliveryprovincecode) {
   const worker = await loadUserProfile(client, String(usercode ?? '')).catch(() => null);
-  if (!worker || worker.accountstatus !== 'ACTIVE' || worker.role !== 'SHIPPER' || !worker.areas.includes(deliveryprovincecode) || !worker.facilities.includes(parcel.finalfacilitycode))
+  if (!worker || worker.accountstatus !== 'ACTIVE' || !worker.roles.includes('SHIPPER') || !worker.areas.includes(deliveryprovincecode) || !worker.facilities.includes(parcel.finalfacilitycode))
     throw invalid('Shipper không hoạt động hoặc không thuộc khu vực và kho giao.');
   return worker;
 }
@@ -115,6 +115,8 @@ export async function deliveryResult({ client, user, params, body: p }) {
   if (!['SUCCESS', 'FAILED'].includes(p.deliveryresult)) throw invalid('Kết quả giao hàng không hợp lệ.');
   const result = p.deliveryresult;
   const collected = positive(p.amountcollected || 0, 'Tiền thực thu', true);
+  if (!Number.isSafeInteger(collected)) throw invalid('Tiền thực thu phải là số nguyên đồng.');
+  if (result === 'FAILED' && collected !== 0) throw invalid('Giao thất bại không được ghi nhận tiền thu.');
   if (result === 'SUCCESS' && !text(p.deliveryproof)) throw invalid('Giao thành công cần bằng chứng giao.');
   if (result === 'FAILED' && !text(p.failurereason)) throw invalid('Giao thất bại cần lý do.');
   if (result === 'SUCCESS') {

@@ -13,7 +13,7 @@ function visibleWhere(user, params) {
   const scope = parcelScope(user, 'p', params.length);
   params.push(...scope.params);
   let where = `EXISTS (SELECT 1 FROM pickup_task_parcels x JOIN parcels p ON p.parcelcode = x.parcelcode WHERE x.pickuptaskcode = t.pickuptaskcode AND ${scope.sql})`;
-  if (user.role === 'PICKUP') { params.push(user.usercode); where += ` AND t.assignedusercode = $${params.length}`; }
+  if (['PICKUP','SHIPPER'].includes(user.role)) { params.push(user.usercode); where += ` AND t.assignedusercode = $${params.length}`; }
   return where;
 }
 
@@ -59,7 +59,7 @@ export async function createPickup({ client, user, body: p }) {
   const exact = areas.filter(a => a.districtcode === shipment.pickupdistrictcode && a.districtcode !== null);
   if (!(exact.length ? exact : areas).some(a => a.facilitycode === p.sourcefacilitycode)) throw conflict('Kho nguồn không phụ trách vùng lấy hàng.');
   const worker = await loadUserProfile(client, String(p.assignedusercode ?? '')).catch(() => null);
-  if (!worker || worker.role !== 'PICKUP' || worker.accountstatus !== 'ACTIVE' || !worker.facilities.includes(p.sourcefacilitycode)
+  if (!worker || (!worker.roles.includes('PICKUP') && !worker.pickupenabled) || worker.accountstatus !== 'ACTIVE' || !worker.facilities.includes(p.sourcefacilitycode)
     || !worker.areas.includes(shipment.pickupprovincecode))
     throw invalid('Nhân viên lấy không thuộc kho nguồn.');
   const pickuptaskcode = await nextCode(client, 'pickup_tasks', 'pickuptaskcode', 'LH');
@@ -75,7 +75,7 @@ export async function createPickup({ client, user, body: p }) {
 }
 
 export async function pickupResult({ client, user, params, body: p }) {
-  requireRole(user, ['PICKUP']);
+  requireRole(user, user.pickupenabled ? ['PICKUP', 'SHIPPER'] : ['PICKUP']);
   const task = await lockTask(client, params.code);
   if (task.assignedusercode !== user.usercode) throw notFound('Nhiệm vụ không tồn tại hoặc ngoài phạm vi.');
   if (!['ASSIGNED', 'IN_PROGRESS'].includes(task.taskstatus)) throw conflict('Nhiệm vụ không thể cập nhật.');
@@ -85,6 +85,7 @@ export async function pickupResult({ client, user, params, body: p }) {
   for (const result of results) {
     const link = links.find(x => x.parcelcode === result.parcelcode);
     if (!link || link.pickupresult === 'SUCCESS' || !['SUCCESS', 'FAILED'].includes(result.pickupresult)) throw invalid('Kiện hoặc kết quả lấy không hợp lệ.');
+    if (result.pickupresult === 'FAILED' && !text(result.note)) throw invalid('Cần ghi lý do không lấy được kiện ' + result.parcelcode + '.');
     const parcel = (await client.query('SELECT * FROM parcels WHERE parcelcode = $1 FOR UPDATE', [result.parcelcode])).rows[0];
     if (!['CREATED', 'PICKUP_ASSIGNED'].includes(parcel.parcelstatus)) throw conflict('Kiện không còn chờ lấy.');
     await client.query('UPDATE pickup_task_parcels SET pickupresult = $3, note = $4 WHERE pickuptaskcode = $1 AND parcelcode = $2',
@@ -101,7 +102,7 @@ export async function pickupResult({ client, user, params, body: p }) {
 }
 
 export async function pickupHandover({ client, user, params }) {
-  requireRole(user, ['PICKUP']);
+  requireRole(user, user.pickupenabled ? ['PICKUP', 'SHIPPER'] : ['PICKUP']);
   const task = await lockTask(client, params.code);
   if (task.assignedusercode !== user.usercode) throw notFound('Nhiệm vụ không tồn tại hoặc ngoài phạm vi.');
   if (task.taskstatus !== 'PICKED_UP' || task.handoverstatus !== 'PENDING') throw conflict('Chưa đủ điều kiện bàn giao.');

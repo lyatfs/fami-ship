@@ -40,11 +40,15 @@ test('catalog rejects a code that differs from the URL without creating data', a
 });
 
 test('admin creates product catalog and a scoped Shop account, then its shipment persists', async () => {
-  const shop = await admin.put('/api/shops/SHOP001').send({ shopcode: 'SHOP001', shopname: 'Shop thật', cooperationstatus: 'ACTIVE' });
+  const profile = { shopcode: 'SHOP001', shopname: 'Shop thật', cooperationstatus: 'ACTIVE' };
+  await admin.put('/api/shops/SHOP001').send(profile).expect(422);
+  const shop = await admin.put('/api/shops/SHOP001').send({ ...profile, contactname: 'An', contactphone: '0901234567', defaultpickupaddress: 'Ba Đình, Hà Nội' });
   assert.equal(shop.status, 200, JSON.stringify(shop.body));
+  await admin.put('/api/facilities/TST01').send({ facilitycode:'TST01', facilityname:'Kho', facilitytype:'BRANCH',
+    provincecode:'HN', operatingstatus:'ACTIVE', address:'  ' }).expect(422);
   for (const [code, province] of [['HN01', 'HN'], ['HCM01', 'HCM']]) {
     const res = await admin.put(`/api/facilities/${code}`).send({ facilitycode: code, facilityname: `Kho ${province}`,
-      facilitytype: 'BRANCH', provincecode: province, districtcode: province === 'HN' ? 'BD' : 'Q1', operatingstatus: 'ACTIVE' });
+      facilitytype: 'BRANCH', address: 'Kho ' + province, provincecode: province, districtcode: province === 'HN' ? 'BD' : 'Q1', operatingstatus: 'ACTIVE' });
     assert.equal(res.status, 200, JSON.stringify(res.body));
     const area = await admin.put(`/api/service-areas/${province}`).send({ serviceareacode: province, facilitycode: code,
       provincecode: province, districtcode: province === 'HN' ? 'BD' : 'Q1', serviceareatype: 'BOTH', serviceareastatus: 'ACTIVE' });

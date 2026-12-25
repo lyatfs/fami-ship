@@ -1,14 +1,20 @@
 const TOKEN_KEY = 'fami-ship-api-token';
 
 export const authToken = () => sessionStorage.getItem(TOKEN_KEY);
-export const clearAuthToken = () => sessionStorage.removeItem(TOKEN_KEY);
+const ROLE_KEY = 'fami-ship-active-role';
+export const selectRole = role => sessionStorage.setItem(ROLE_KEY, role);
+export const clearAuthToken = () => {
+  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(ROLE_KEY);
+};
 
 export async function apiRequest(path, { method = 'GET', body, token = authToken(), idempotencyKey, signal } = {}) {
+  const activeRole = token && sessionStorage.getItem(ROLE_KEY);
   let response;
   try {
     response = await fetch(`/api${path}`, {
       method, signal,
-      headers: { ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: { ...(activeRole ? { 'X-Fami-Role': activeRole } : {}), ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   } catch {
@@ -28,6 +34,7 @@ export async function apiRequest(path, { method = 'GET', body, token = authToken
 
 export async function loginAccount(username, password) {
   const data = await apiRequest('/auth/login', { method: 'POST', body: { username, password }, token: null });
+  sessionStorage.removeItem(ROLE_KEY);
   sessionStorage.setItem(TOKEN_KEY, data.token);
   return data.user;
 }

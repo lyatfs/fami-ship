@@ -63,7 +63,10 @@ test('failed delivery must return to the warehouse before re-delivery', async ()
   const shipper = await as('shipper.hcm');
   const first = await dispatch.post('/api/delivery-tasks').send({ parcelcode: 'K20261208007', shipperusercode: 'U007' });
   assert.equal((await shipper.post(`/api/delivery-tasks/${first.body.data.deliverytaskcode}/attempts`).send({ deliveryresult: 'FAILED', amountcollected: 0 })).status, 422);
-  await shipper.post(`/api/delivery-tasks/${first.body.data.deliverytaskcode}/attempts`).send({ deliveryresult: 'FAILED', failurereason: 'Không gặp người nhận', amountcollected: 0 });
+  const attempt = '/api/delivery-tasks/'+first.body.data.deliverytaskcode+'/attempts';
+  await shipper.post(attempt).send({ deliveryresult:'FAILED', failurereason:'Không gặp người nhận', amountcollected:53000 }).expect(422);
+  assert.equal((await pool.query('SELECT 1 FROM delivery_attempts WHERE deliverytaskcode=$1',[first.body.data.deliverytaskcode])).rowCount,0);
+  await shipper.post(attempt).send({ deliveryresult: 'FAILED', failurereason: 'Không gặp người nhận', amountcollected: 0 }).expect(201);
   assert.equal(await parcelStatus('K20261208007'), 'DELIVERY_FAILED');
   const publicView = await api().get('/api/public/tracking/K20261208007');
   assert.equal(JSON.stringify(publicView.body).includes('Không gặp người nhận'), false);

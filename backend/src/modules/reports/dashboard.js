@@ -23,7 +23,7 @@ function timeline(days, filters) {
 
 export async function dashboardData(db,user,filters) {
   const { cte, params, pages, bind } = await reportScope(db,user,filters);
-  const picker = user.role === 'PICKUP' ? ' AND t.assignedusercode='+bind(user.usercode) : '';
+  const picker = ['PICKUP','SHIPPER'].includes(user.role) ? ' AND t.assignedusercode='+bind(user.usercode) : '';
   const shipper = user.role === 'SHIPPER' ? ' AND t.shipperusercode='+bind(user.usercode) : '';
   const allowed = bind(pages);
   const { rows:[r] } = await db.query(`${cte},

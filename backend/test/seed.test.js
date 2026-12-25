@@ -25,6 +25,12 @@ test('row counts match createSeed()', async () => {
   for (const [table, n] of Object.entries(expected)) assert.equal(await count(table), n, table);
 });
 
+test('stock has a receipt at its actual warehouse and transit follows the last unloaded trip', async () => {
+  assert.equal(await count(`parcels p WHERE parcelstatus IN ('AT_SOURCE_FACILITY','AT_TRANSIT_FACILITY','AT_DESTINATION')
+    AND NOT EXISTS (SELECT FROM warehouse_receipts r WHERE r.parcelcode=p.parcelcode AND r.facilitycode=p.currentfacilitycode AND r.receivedat IS NOT NULL)`),0);
+  assert.equal((await one("SELECT currentfacilitycode FROM parcels WHERE parcelcode='K20261208006'")).currentfacilitycode,'DN01');
+});
+
 test('shop An Nhiên is seeded', async () => {
   assert.equal((await one(`SELECT shopname FROM shops WHERE shopcode='SHOP001'`)).shopname, 'Cửa hàng An Nhiên');
 });
@@ -49,6 +55,7 @@ test('demo password is demo123', async () => {
 test('status transitions follow the failed-delivery rule', async () => {
   const has = async (from, to) => (await count(`status_transitions WHERE objecttype='Parcel' AND fromstatuscode='${from}' AND tostatuscode='${to}'`)) === 1;
   assert.equal(await has('DELIVERY_FAILED', 'AT_DESTINATION'), true);
+  assert.equal(await has('AT_SOURCE_FACILITY', 'AT_DESTINATION'), true);
   assert.equal(await has('DELIVERY_FAILED', 'OUT_FOR_DELIVERY'), false);
 });
 

@@ -31,7 +31,7 @@ export async function getIncident(db, user, code) {
 
 export async function createIncident({ client, user, body: p }) {
   requireRole(user, ['PICKUP', 'WAREHOUSE', 'DISPATCH', 'SHIPPER', 'MANAGER']);
-  if (!(await client.query('SELECT 1 FROM parcels WHERE parcelcode = $1', [p.parcelcode])).rowCount) throw notFound('Kiện không tồn tại hoặc ngoài phạm vi.');
+  if (!(await client.query('SELECT 1 FROM parcels WHERE parcelcode = $1 FOR UPDATE', [p.parcelcode])).rowCount) throw notFound('Kiện không tồn tại hoặc ngoài phạm vi.');
   await assertParcelInScope(client, user, p.parcelcode);
   const description = text(p.description);
   if (!description) throw invalid('Cần mô tả sự cố.');

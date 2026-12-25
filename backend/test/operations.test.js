@@ -43,12 +43,21 @@ test('preview, persisted tariff, address edit and measured weight reprice the sa
   const picker=await as('layhang'), wh=await as('kho.hn');
   data(await picker.post('/api/pickup-tasks/'+pickup.pickuptaskcode+'/result').send({pickupresult:'SUCCESS'}));
   data(await picker.post('/api/pickup-tasks/'+pickup.pickuptaskcode+'/handover'));
-  data(await wh.post('/api/receipts').send({parcelcode:pc,facilitycode:'HN01',pickuptaskcode:pickup.pickuptaskcode,actualweight:3}),201);
+  const receipt = {parcelcode:pc,facilitycode:'HN01',pickuptaskcode:pickup.pickuptaskcode};
+  await wh.post('/api/receipts').send({...receipt,actualweight:3}).expect(422);
+  data(await wh.post('/api/receipts').send({...receipt,actualweight:3,actuallength:10,actualwidth:10,actualheight:10}),201);
   assert.equal(data(await shop.get(path)).actualshippingfee,21000);
   data(await wh.post('/api/parcels/'+pc+'/measure').send({actualweight:4,actuallength:10,actualwidth:10,actualheight:10}));
   const final=data(await shop.get(path));
   assert.equal(final.estimatedshippingfee,18000);
   assert.equal(final.actualshippingfee,24000);
+  const sorted = data(await wh.post('/api/parcels/'+pc+'/sort').send({}));
+  assert.equal(sorted.parcelstatus,'AT_DESTINATION');
+  assert.equal(sorted.nextroutecode,null);
+  await wh.post('/api/parcels/'+pc+'/sort').send({}).expect(200);
+  const transitions = await pool.query("SELECT * FROM tracking_events WHERE parcelcode=$1 AND newstatus='AT_DESTINATION' AND ispublic",[pc]);
+  assert.equal(transitions.rowCount,1);
+  await (await as('dieuphoi')).post('/api/delivery-tasks').send({parcelcode:pc,shipperusercode:'U008'}).expect(201);
 });
 
 test('keyset pages cover every visible shipment once and keep all its parcels', async () => {

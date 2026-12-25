@@ -1,10 +1,10 @@
 import { requireRole } from '../../lib/access.js';
-import { conflict, notFound } from '../../lib/errors.js';
+import { conflict, invalid, notFound } from '../../lib/errors.js';
 import { nextCode } from '../../lib/codes.js';
 import { lockParcel } from '../../lib/scope.js';
 import { setParcelStatus, assertNoBlockingIncident, track } from '../../lib/events.js';
 import { paged } from '../../lib/list.js';
-import { insertReceipt } from '../warehouse/service.js';
+import { receiptConfirm } from '../warehouse/service.js';
 
 const TRIP_SELECT = `SELECT t.*, r.sourcefacilitycode, r.destinationfacilitycode,
   coalesce((SELECT json_agg(json_build_object('parcelcode', tp.parcelcode, 'parceltripstatus', tp.parceltripstatus,
@@ -35,18 +35,50 @@ export async function getTrip(db, user, code) {
 }
 
 async function lockTrip(client, code) {
-  const { rows } = await client.query(`SELECT t.*, r.sourcefacilitycode, r.destinationfacilitycode FROM trips t JOIN routes r USING (routecode)
-    WHERE t.tripcode = $1 FOR UPDATE OF t`, [code]);
+  const { rows } = await client.query(`SELECT t.*, r.sourcefacilitycode, r.destinationfacilitycode, r.routestatus FROM trips t JOIN routes r USING (routecode)
+    WHERE t.tripcode = $1 FOR UPDATE OF t FOR SHARE OF r`, [code]);
   if (!rows[0]) throw notFound('Chuyến không tồn tại hoặc ngoài phạm vi.');
   return rows[0];
 }
 
 const ACTIVE_TRIP = `t.tripstatus NOT IN ('ARRIVED','CANCELLED')`;
 
+// datetime-local values in the dispatch form are Vietnam time. Keep explicit offsets for API clients.
+function scheduleTime(value) {
+  const parts = typeof value === 'string' && /^(\d{4}-\d\d-\d\d)T([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(Z|[+-]\d\d:\d\d)?$/.exec(value);
+  const ms = parts && Date.parse(parts[3] ? value : value + '+07:00');
+  if (!Number.isFinite(ms) || new Date(parts[1]).toJSON()?.slice(0, 10) !== parts[1])
+    throw invalid('Cần nhập ngày giờ đi và đến hợp lệ.');
+  return new Date(ms);
+}
+
+function checkLeg(trip, parcel) {
+  if (trip.routestatus !== 'ACTIVE' || parcel.currentfacilitycode !== trip.sourcefacilitycode ||
+      parcel.nextroutecode !== trip.routecode || parcel.nextfacilitycode !== trip.destinationfacilitycode ||
+      !['AT_SOURCE_FACILITY','AT_TRANSIT_FACILITY','RETURN_APPROVED','RETURN_IN_TRANSIT'].includes(parcel.parcelstatus))
+    throw conflict('Kiện chưa được phân loại đúng chặng hoặc tuyến đã ngừng hoạt động.');
+}
+
+async function checkCapacity(client, trip) {
+  const { rows: [vehicle] } = await client.query('SELECT * FROM vehicles WHERE vehiclecode=$1 FOR UPDATE', [trip.vehiclecode]);
+  if (vehicle.vehiclestatus !== 'AVAILABLE') throw conflict('Phương tiện chưa sẵn sàng.');
+  // A small parcel without declared or measured dimensions still counts toward payload.
+  const { rows: [load] } = await client.query(`SELECT sum(coalesce(p.actualweight,p.weight)) > $2 AS overweight,
+    sum(coalesce(p.actuallength,p.length)*coalesce(p.actualwidth,p.width)*coalesce(p.actualheight,p.height)) > $3::numeric*1000000 AS oversize
+    FROM trip_parcels tp JOIN parcels p USING(parcelcode) WHERE tp.tripcode=$1 AND tp.parceltripstatus <> 'REMOVED'`,
+  [trip.tripcode, vehicle.payloadcapacity, vehicle.volumecapacity]);
+  if (load.overweight) throw conflict('Vượt tải trọng phương tiện.');
+  if (load.oversize) throw conflict('Vượt sức chứa phương tiện.');
+}
+
 export async function createTrip({ client, user, body: p }) {
   requireRole(user, ['DISPATCH']);
+  const departure = scheduleTime(p.scheduleddeparture);
+  const arrival = scheduleTime(p.scheduledarrival);
+  if (arrival <= departure) throw invalid('Giờ đến phải sau giờ đi.');
   const route = (await client.query('SELECT * FROM routes WHERE routecode = $1', [p.routecode])).rows[0];
   if (!route) throw notFound('Tuyến không tồn tại.');
+  if (route.routestatus !== 'ACTIVE') throw conflict('Tuyến đã ngừng hoạt động.');
   if (!user.facilities.includes(route.sourcefacilitycode)) throw notFound('Kho xuất ngoài phạm vi điều phối.');
   const vehicle = (await client.query('SELECT * FROM vehicles WHERE vehiclecode = $1 FOR UPDATE', [p.vehiclecode])).rows[0];
   if (!vehicle) throw notFound('Phương tiện không tồn tại.');
@@ -54,7 +86,7 @@ export async function createTrip({ client, user, body: p }) {
   if ((await client.query(`SELECT 1 FROM trips t WHERE t.vehiclecode = $1 AND ${ACTIVE_TRIP}`, [vehicle.vehiclecode])).rowCount) throw conflict('Xe đang có chuyến hoạt động khác.');
   const tripcode = await nextCode(client, 'trips', 'tripcode', 'CH');
   await client.query(`INSERT INTO trips (tripcode, routecode, vehiclecode, scheduleddeparture, scheduledarrival, tripstatus)
-    VALUES ($1,$2,$3,coalesce($4::timestamptz, now()),$5::timestamptz,'PLANNED')`, [tripcode, route.routecode, vehicle.vehiclecode, p.scheduleddeparture || null, p.scheduledarrival || null]);
+    VALUES ($1,$2,$3,$4,$5,'PLANNED')`, [tripcode, route.routecode, vehicle.vehiclecode, departure, arrival]);
   return { status: 201, data: await getTrip(client, user, tripcode), entity: tripcode, message: `Đã tạo chuyến ${tripcode}.` };
 }
 
@@ -65,17 +97,14 @@ export async function addTripParcel({ client, user, params, body: p }) {
   if (trip.tripstatus !== 'PLANNED') throw conflict('Chỉ thêm kiện khi chuyến đang lập.');
   const parcel = await lockParcel(client, p.parcelcode);
   await assertNoBlockingIncident(client, parcel.parcelcode);
-  if (parcel.currentfacilitycode !== trip.sourcefacilitycode || !['AT_SOURCE_FACILITY', 'AT_TRANSIT_FACILITY', 'RETURN_APPROVED'].includes(parcel.parcelstatus))
-    throw conflict('Kiện chưa ở đúng kho xuất hoặc chưa đủ điều kiện.');
+  checkLeg(trip, parcel);
   if ((await client.query(`SELECT 1 FROM trip_parcels tp JOIN trips t USING (tripcode) WHERE tp.parcelcode = $1 AND ${ACTIVE_TRIP}`, [parcel.parcelcode])).rowCount)
     throw conflict('Kiện đã nằm trong chuyến đang hoạt động.');
-  const load = (await client.query(`SELECT coalesce(sum(coalesce(p.actualweight, p.weight)), 0) AS w, count(*)::int AS n FROM trip_parcels tp
-    JOIN parcels p USING (parcelcode) WHERE tp.tripcode = $1 AND tp.parceltripstatus <> 'REMOVED'`, [trip.tripcode])).rows[0];
-  const capacity = (await client.query('SELECT payloadcapacity FROM vehicles WHERE vehiclecode = $1', [trip.vehiclecode])).rows[0].payloadcapacity;
-  if (Number(load.w) + Number(parcel.actualweight || parcel.weight) > Number(capacity)) throw conflict('Vượt tải trọng phương tiện.');
+  const { rows: [slot] } = await client.query('SELECT coalesce(max(position)+1,0) AS n FROM trip_parcels WHERE tripcode=$1', [trip.tripcode]);
   await client.query(`INSERT INTO trip_parcels (tripcode, parcelcode, parceltripstatus, position) VALUES ($1,$2,'ASSIGNED',$3)
-    ON CONFLICT (tripcode, parcelcode) DO UPDATE SET parceltripstatus='ASSIGNED', loadingtime=NULL, unloadingtime=NULL`,
-  [trip.tripcode, parcel.parcelcode, load.n]);
+    ON CONFLICT (tripcode, parcelcode) DO UPDATE SET parceltripstatus='ASSIGNED', position=excluded.position, loadingtime=NULL, unloadingtime=NULL`,
+  [trip.tripcode, parcel.parcelcode, slot.n]);
+  await checkCapacity(client, trip);
   return { data: await getTrip(client, user, trip.tripcode), entity: trip.tripcode, message: 'Đã gán kiện vào chuyến.' };
 }
 
@@ -146,11 +175,18 @@ export async function tripDepart({ client, user, params }) {
   if (!user.facilities.includes(trip.sourcefacilitycode)) throw notFound('Chuyến không tồn tại hoặc ngoài phạm vi.');
   const items = (await client.query(`SELECT * FROM trip_parcels WHERE tripcode = $1 AND parceltripstatus <> 'REMOVED' ORDER BY position, parcelcode`, [trip.tripcode])).rows;
   if (trip.tripstatus !== 'READY' || !items.length || items.some(x => x.parceltripstatus !== 'LOADED')) throw conflict('Mọi kiện phải được xếp và chuyến phải sẵn sàng.');
-  await client.query(`UPDATE trips SET tripstatus = 'DEPARTED', actualdeparture = now() WHERE tripcode = $1`, [trip.tripcode]);
-  await client.query(`UPDATE vehicles SET vehiclestatus = 'IN_USE' WHERE vehiclecode = $1`, [trip.vehiclecode]);
+  const parcels = [];
   for (const item of items) {
     const parcel = await lockParcel(client, item.parcelcode);
-    const status = parcel.parcelstatus === 'RETURN_APPROVED' ? 'RETURN_IN_TRANSIT' : 'IN_TRANSIT';
+    checkLeg(trip, parcel);
+    await assertNoBlockingIncident(client, parcel.parcelcode);
+    parcels.push(parcel);
+  }
+  await checkCapacity(client, trip);
+  await client.query(`UPDATE trips SET tripstatus = 'DEPARTED', actualdeparture = now() WHERE tripcode = $1`, [trip.tripcode]);
+  await client.query(`UPDATE vehicles SET vehiclestatus = 'IN_USE' WHERE vehiclecode = $1`, [trip.vehiclecode]);
+  for (const parcel of parcels) {
+    const status = ['RETURN_APPROVED','RETURN_IN_TRANSIT'].includes(parcel.parcelstatus) ? 'RETURN_IN_TRANSIT' : 'IN_TRANSIT';
     await setParcelStatus(client, { parcel, status, user, note: `Xuất chuyến ${trip.tripcode}`, tripcode: trip.tripcode });
     await client.query(`UPDATE return_requests SET returnstatus = 'IN_TRANSIT' WHERE parcelcode = $1 AND returnstatus = 'APPROVED'`, [parcel.parcelcode]);
   }
@@ -169,25 +205,13 @@ export async function tripArrive({ client, user, params }) {
 
 export async function tripReceive({ client, user, params, body: p }) {
   requireRole(user, ['WAREHOUSE']);
-  const trip = await lockTrip(client, params.code);
+  const trip = await getTrip(client, user, params.code);
   if (trip.tripstatus !== 'ARRIVED' || !user.facilities.includes(trip.destinationfacilitycode)) throw conflict('Chuyến chưa đến đúng kho của bạn.');
-  const item = (await client.query('SELECT * FROM trip_parcels WHERE tripcode = $1 AND parcelcode = $2 FOR UPDATE', [trip.tripcode, p.parcelcode])).rows[0];
+  const item = trip.parcels.find(row => row.parcelcode === p.parcelcode);
   if (!item) throw notFound('Kiện không nằm trong chuyến.');
-  if (item.parceltripstatus === 'UNLOADED') throw conflict('Kiện đã được xác nhận nhận.');
-  const parcel = await lockParcel(client, p.parcelcode);
-  const dest = trip.destinationfacilitycode;
-  await client.query(`UPDATE trip_parcels SET parceltripstatus = 'UNLOADED', unloadingtime = now() WHERE tripcode = $1 AND parcelcode = $2`, [trip.tripcode, parcel.parcelcode]);
-  await client.query('UPDATE parcels SET currentfacilitycode = $2 WHERE parcelcode = $1', [parcel.parcelcode, dest]);
-  const ret = (await client.query(`SELECT * FROM return_requests WHERE parcelcode = $1 AND returnstatus = 'IN_TRANSIT' FOR UPDATE`, [parcel.parcelcode])).rows[0];
-  if (ret) {
-    if (ret.returnfacilitycode !== dest) throw conflict('Chưa đến kho nhận hoàn.');
-    await client.query(`UPDATE return_requests SET returnstatus = 'AT_RETURN_FACILITY' WHERE returnrequestcode = $1`, [ret.returnrequestcode]);
-    await setParcelStatus(client, { parcel, status: 'AT_RETURN_FACILITY', user, note: 'Kho nhận hoàn xác nhận nhận kiện', tripcode: trip.tripcode });
-  } else {
-    await setParcelStatus(client, { parcel, status: dest === parcel.finalfacilitycode ? 'AT_DESTINATION' : 'AT_TRANSIT_FACILITY', user,
-      note: 'Kho đến xác nhận nhận thực tế', tripcode: trip.tripcode });
-  }
-  await insertReceipt(client, { parcelcode: parcel.parcelcode, facilitycode: dest, tripcode: trip.tripcode, confirmedbyusercode: user.usercode,
-    parcelcondition: parcel.parcelcondition, reconciliationresult: 'MATCHED' });
-  return { data: await getTrip(client, user, trip.tripcode), entity: trip.tripcode, message: 'Kho đã xác nhận nhận kiện thực tế.' };
+  if (item.parceltripstatus !== 'LOADED') throw conflict('Kiện không còn chờ dỡ.');
+  if (p.facilitycode && p.facilitycode !== trip.destinationfacilitycode) throw conflict('Kho nhận khác kho đến của chuyến.');
+  const result = await receiptConfirm({ client, user, body: { ...p, tripcode: trip.tripcode,
+    facilitycode: trip.destinationfacilitycode } });
+  return { data: await getTrip(client, user, trip.tripcode), entity: trip.tripcode, message: result.message };
 }

@@ -45,6 +45,7 @@ export const STATUS_TRANSITIONS = [
   t('Parcel', 'PICKUP_ASSIGNED', 'PICKED_UP', 'PICKUP', 'Nhân viên lấy hàng xác nhận lấy thành công'),
   t('Parcel', 'PICKED_UP', 'AT_SOURCE_FACILITY', 'WAREHOUSE', 'Kho nguồn nhận và xác nhận kiện thực tế sau bàn giao'),
   t('Parcel', 'AT_SOURCE_FACILITY', 'IN_TRANSIT', 'DISPATCH', 'Chuyến hợp lệ xuất phát'),
+  t('Parcel', 'AT_SOURCE_FACILITY', 'AT_DESTINATION', 'WAREHOUSE', 'Phân loại kiện giao tại chính kho nguồn'),
   t('Parcel', 'AT_TRANSIT_FACILITY', 'IN_TRANSIT', 'DISPATCH', 'Chuyến hợp lệ xuất phát từ kho trung chuyển'),
   t('Parcel', 'IN_TRANSIT', 'AT_TRANSIT_FACILITY', 'WAREHOUSE', 'Kho trung chuyển nhận thực tế'),
   t('Parcel', 'IN_TRANSIT', 'AT_DESTINATION', 'WAREHOUSE', 'Kho đích cuối nhận thực tế'),

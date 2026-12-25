@@ -38,7 +38,7 @@ export async function workspaceFor(db, user, query = {}) {
   orders AS (SELECT shipmentcode FROM keys ORDER BY shipmentcode LIMIT ${limit}),
   parts AS (SELECT parcelcode FROM pool JOIN orders USING(shipmentcode)),
   pick AS (SELECT * FROM pickup_tasks WHERE shipmentcode IN (SELECT shipmentcode FROM orders)
-    AND (${role !== 'PICKUP'} OR assignedusercode=${actor})),
+    AND (${!['PICKUP','SHIPPER'].includes(role)} OR assignedusercode=${actor})),
   picked AS (SELECT * FROM pickup_task_parcels WHERE pickuptaskcode IN (SELECT pickuptaskcode FROM pick) AND parcelcode IN (SELECT parcelcode FROM parts)),
   loads AS (SELECT * FROM trip_parcels WHERE parcelcode IN (SELECT parcelcode FROM parts)),
   deliveries AS (SELECT * FROM delivery_tasks WHERE parcelcode IN (SELECT parcelcode FROM parts)

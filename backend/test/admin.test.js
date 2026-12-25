@@ -82,6 +82,21 @@ test('setPermission turns a page off for a role', async () => {
   await admin.put('/api/roles/SHIPPER/permissions').send({ page: 'cod', allowed: true });
 });
 
+test('role editor preserves all assignments unless a full list is explicitly saved', async () => {
+  const admin = await as('quantri');
+  const url = '/api/users/U004/role';
+  await admin.put(url).send({roles:[]}).expect(422);
+  await admin.put(url).send({roles:['WAREHOUSE','DISPATCH']}).expect(200);
+  const kho = await as('kho.hn');
+  const result = await admin.put(url).send({role:'WAREHOUSE'}).expect(200);
+  assert.deepEqual(result.body.data.roles, ['WAREHOUSE','DISPATCH']);
+  await kho.get('/api/users?role=SHIPPER').set('X-Fami-Role','DISPATCH').expect(200);
+  await kho.get('/api/users').set('X-Fami-Role','ADMIN').expect(403);
+  await admin.put(url).send({role:'SHIPPER'}).expect(422);
+  await admin.put(url).send({roles:['WAREHOUSE']}).expect(200);
+  await kho.get('/api/auth/me').expect(401);
+});
+
 test('changeRole updates the role and revokes sessions', async () => {
   const admin = await as('quantri');
   const token = await login('test.shop', 'Another-pass-2026');

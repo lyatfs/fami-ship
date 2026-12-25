@@ -250,7 +250,7 @@ try {
   await page.goto(vite.resolvedUrls.local[0] + '#inventory');
   await page.locator('[data-filter] input[name=query]').fill(parcel.parcelcode);
   await page.locator('[data-filter] button[type=submit]').click();
-  await page.getByRole('button', { name: 'Nhập kích thước', exact: true }).click();
+  await page.locator(`[data-modal="recordMeasurements"][data-id="${parcel.parcelcode}"]`).click();
   assert.equal(Number(await page.locator('[name=actualweight]').inputValue()), 0.5);
   for (const [field,value] of Object.entries({actuallength: '50', actualwidth: '20', actualheight: '20'})) {
     await page.locator(`[name=${field}]`).fill(value);

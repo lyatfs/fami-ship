@@ -47,7 +47,10 @@ test('a return can only be requested at the destination warehouse', async () => 
 });
 
 test('shop creates a return for a parcel at destination', async () => {
-  const res = await (await as('dieuphoi')).post('/api/returns').send({ parcelcode: 'K20261208019', returnreason: 'Khách từ chối', returnfacilitycode: 'HN01', returnfee: 15000 });
+  const dispatch = await as('dieuphoi');
+  const request = { parcelcode: 'K20261208019', returnreason: 'Khách từ chối', returnfacilitycode: 'HN01', returnfee: 15000 };
+  await dispatch.post('/api/returns').send(request).expect(422);
+  const res = await dispatch.post('/api/returns').send({ ...request, returnaddress:'Ba Đình, Hà Nội' });
   assert.equal(res.status, 201);
   assert.equal(res.body.data.returnstatus, 'REQUESTED');
 });

@@ -88,14 +88,25 @@ export async function receiptConfirm({ client, user, body: p }) {
       throw conflict('Kiện không ở trạng thái chờ nhận theo nguồn này.');
     if (trip && parcel.currentfacilitycode !== trip.sourcefacilitycode) throw conflict('Kiện không ở kho xuất của chuyến.');
   }
-  const values = ['actualweight', 'actuallength', 'actualwidth', 'actualheight'].map(key =>
-    accepted && p[key] !== undefined && p[key] !== '' ? positive(p[key], key) : null);
+  const dimensions = ['weight', 'length', 'width', 'height'];
+  const values = dimensions.map(key => {
+    const value = p['actual' + key];
+    return accepted && value != null && value !== '' ? positive(value, key) : null;
+  });
+  const kind = p.measurementreason ?? 'STANDARD';
+  if (!['STANDARD', 'BULKY', 'MISMATCH'].includes(kind)) throw invalid('Lý do cân đo không hợp lệ.');
+  const mismatch = values.some((v, i) => v !== null && parcel[dimensions[i]] != null && v !== Number(parcel[dimensions[i]]));
+  const reasons = [];
+  if (kind === 'BULKY') reasons.push('Hàng cồng kềnh');
+  if (kind === 'MISMATCH' || mismatch) reasons.push('Sai lệch thông tin khai báo');
+  if (accepted && reasons.length && values.includes(null))
+    throw invalid(reasons.join(', ') + '. Cần nhập đủ khối lượng, chiều dài, rộng và cao thực tế.');
   if (parcel?.length == null && values.slice(1).some(v => v !== null) && values.slice(1).includes(null))
     throw invalid('Nhập đủ dài, rộng và cao hoặc để trống cả ba để cân đo sau.');
   const receipt = await insertReceipt(client, { parcelcode: parcel?.parcelcode ?? null, scannedcode: scan, facilitycode: p.facilitycode,
     pickuptaskcode: pickup?.pickuptaskcode, tripcode: trip?.tripcode, confirmedbyusercode: user.usercode,
     parcelcondition: result === 'DAMAGED' ? 'DAMAGED' : p.parcelcondition === 'DAMAGED' ? 'DAMAGED' : 'NORMAL',
-    reconciliationresult: result, discrepancydescription: text(p.discrepancydescription),
+    reconciliationresult: result, discrepancydescription: [...reasons, text(p.discrepancydescription)].filter(Boolean).join(' · '),
     actualweight: values[0], actuallength: values[1], actualwidth: values[2], actualheight: values[3] });
   if (parcel && result !== 'MATCHED' && result !== 'PENDING_REVIEW') {
     const incidentcode = await nextCode(client, 'incidents', 'incidentcode', 'SC');
@@ -177,7 +188,8 @@ export async function resolveReceipt({ client, user, params, body: p }) {
     await receiptConfirm({ client, user, body: { parcelcode: scan, facilitycode: row.facilitycode,
       pickuptaskcode: row.pickuptaskcode, tripcode: row.tripcode, reconciliationresult: p.reconciliationresult,
       parcelcondition: p.reconciliationresult === 'DAMAGED' ? 'DAMAGED' : row.parcelcondition,
-      discrepancydescription: resolution } });
+      measurementreason: p.measurementreason, actualweight: p.actualweight, actuallength: p.actuallength,
+      actualwidth: p.actualwidth, actualheight: p.actualheight, discrepancydescription: resolution } });
   }
   const updated = (await client.query(`UPDATE warehouse_receipts SET resolution=$2, resolvedbyusercode=$3, resolvedat=now(),
     reconciliationresult=CASE WHEN $4::text IS NULL OR $4 IN ('MATCHED','DAMAGED') THEN reconciliationresult ELSE $4 END,
@@ -248,8 +260,12 @@ export async function sortParcel({ client, user, params, body: p }) {
   const { rows } = await client.query(`UPDATE parcels SET finalfacilitycode=CASE WHEN $2 THEN finalfacilitycode ELSE $3 END,
     nextroutecode=$4, nextfacilitycode=$5, storagelocation=$6 WHERE parcelcode=$1 RETURNING *`,
   [parcel.parcelcode, !!returning, destination, route?.routecode ?? null, route?.destinationfacilitycode ?? destination, text(p.storagelocation)]);
-  await track(client, { shipmentcode: parcel.shipmentcode, parcelcode: parcel.parcelcode, newstatus: parcel.parcelstatus,
-    usercode: user.usercode, facilitycode: parcel.currentfacilitycode, ispublic: false, note: `Phân loại ${route?.routecode || destination}` });
+  if (!returning && !route && ['AT_SOURCE_FACILITY','AT_TRANSIT_FACILITY'].includes(parcel.parcelstatus)) {
+    await setParcelStatus(client, { parcel: rows[0], status: 'AT_DESTINATION', user, note: 'Phân loại tại kho đích, sẵn sàng giao hàng' });
+  } else {
+    await track(client, { shipmentcode: parcel.shipmentcode, parcelcode: parcel.parcelcode, newstatus: parcel.parcelstatus,
+      usercode: user.usercode, facilitycode: parcel.currentfacilitycode, ispublic: false, note: `Phân loại ${route?.routecode || destination}` });
+  }
   return { data: rows[0], entity: parcel.parcelcode, message: route ? `Chặng tiếp theo: ${route.routecode}.` : 'Kiện đã ở kho cần đến.' };
 }
 

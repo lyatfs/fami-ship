@@ -1,8 +1,8 @@
 import { invalid } from './errors.js';
 
 export function requirePassword(value) {
-  if (typeof value !== 'string' || Buffer.byteLength(value, 'utf8') < 12 || Buffer.byteLength(value, 'utf8') > 72) {
-    throw invalid('Mật khẩu phải dài từ 12 đến 72 byte.');
+  if (typeof value !== 'string' || Array.from(value).length < 12 || Buffer.byteLength(value, 'utf8') > 72) {
+    throw invalid('Mật khẩu cần ít nhất 12 ký tự và không quá 72 byte UTF-8.');
   }
   return value;
 }

@@ -32,7 +32,7 @@ export async function saveFacility({ client, user, params, body: p }) {
       AND t.tripstatus NOT IN ('ARRIVED','CANCELLED') LIMIT 1`, [code]);
     if (active.rowCount || trips.rowCount) throw conflict('Kho còn kiện hoặc chuyến đang hoạt động.');
   }
-  const values = [code, required(p.facilityname, 'tên kho'), required(p.provincecode, 'tỉnh'), text(p.districtcode), text(p.address),
+  const values = [code, required(p.facilityname, 'tên kho'), required(p.provincecode, 'tỉnh'), text(p.districtcode), required(p.address, 'địa chỉ kho'),
     listed(p.facilitytype, ['HUB', 'BRANCH'], 'Loại kho'), status];
   const { rows } = await client.query(`INSERT INTO facilities (facilitycode, facilityname, provincecode, districtcode, address, facilitytype, operatingstatus)
     VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (facilitycode) DO UPDATE SET facilityname=$2, provincecode=$3, districtcode=$4,
@@ -78,6 +78,10 @@ export async function saveRoute({ client, user, params, body: p }) {
 
 export async function saveVehicle({ client, user, params, body: p }) {
   requireRole(user, ['DISPATCH', 'ADMIN']);
+  for (const capacity of [p.payloadcapacity, p.volumecapacity]) {
+    if (!/^\d{1,8}(\.\d{1,2})?$/.test(text(capacity)))
+      throw invalid('Tải trọng và sức chứa cần là số dương với tối đa hai chữ số thập phân.');
+  }
   const code = required(p.vehiclecode, 'mã phương tiện');
   pathCode(params, code);
   const existing = (await client.query('SELECT * FROM vehicles WHERE vehiclecode = $1 FOR UPDATE', [code])).rows[0];
@@ -97,6 +101,11 @@ export async function saveShop({ client, user, params, body: p }) {
   const code = required(p.shopcode, 'mã Shop');
   pathCode(params, code);
   const status = listed(p.cooperationstatus, ['ACTIVE', 'INACTIVE'], 'Trạng thái hợp tác');
+  if (status === 'ACTIVE') {
+    required(p.contactname, 'người liên hệ');
+    required(p.defaultpickupaddress, 'địa chỉ lấy hàng');
+    if (!/^0\d{9}$/.test(text(p.contactphone))) throw invalid('Điện thoại Shop cần 10 chữ số, bắt đầu bằng 0.');
+  }
   if (status === 'INACTIVE' && (await client.query(`SELECT 1 FROM parcels p JOIN shipments s USING (shipmentcode)
     WHERE s.shopcode=$1 AND p.parcelstatus NOT IN ('DELIVERED','RETURNED','CANCELLED','LOST') LIMIT 1`, [code])).rowCount)
     throw conflict('Shop còn kiện đang vận hành.');
