@@ -4,13 +4,17 @@ Bản web một trang dựng theo tài liệu `NELMS_Dac_ta_he_thong_va_huong_da
 
 ## Dùng trợ lý tạo vận đơn
 
-Nếu máy đã có dữ liệu, chạy `npm run db:migrate` trong `backend/` để cập nhật bảng hạn mức và khóa Gemini. Giữ nguyên cấu hình khóa máy chủ hiện tại hoặc bật [khóa riêng theo tài khoản](backend/docs/ai/KHOA_RIENG_VA_CHAY_LOCAL.md) bằng `npm run ai:setup` trong `backend/` rồi khởi động lại API.
+Nếu máy đã có dữ liệu, chạy `npm run db:migrate` trong `backend/` để cập nhật bảng hạn mức và khóa AI. Giữ nguyên cấu hình khóa máy chủ hiện tại hoặc bật [khóa riêng theo tài khoản](backend/docs/ai/KHOA_RIENG_VA_CHAY_LOCAL.md) bằng `npm run ai:setup` trong `backend/` rồi khởi động lại API.
 
 1. Trên Windows, sau khi cài đặt và cấu hình lần đầu, mở [start-fami.cmd](start-fami.cmd) để chạy ứng dụng tại `http://127.0.0.1:4173`. Nếu dùng PostgreSQL qua Docker, mở Docker Desktop trước.
-2. Đăng nhập tài khoản Shop, mở Chopper. Nếu dùng khóa cá nhân, nhập khóa Gemini và bấm **Lưu khóa**. Nút **Khóa Gemini** cho phép thay hoặc xóa khóa.
+2. Đăng nhập tài khoản Shop, mở Chopper. Nếu dùng khóa cá nhân, nhập khóa Gemini hoặc OpenAI và bấm **Lưu khóa**. Nút **Khóa AI** cho phép thay hoặc xóa khóa.
 3. Thử câu “Gửi cho Nguyễn Văn An, 0987654321, 175 Ngõ Quỳnh, Hà Nội, 2 chiếc áo, nặng 500g, thu hộ 450k.” Trả lời câu hỏi bổ sung nếu còn thiếu thông tin.
 4. Chopper tự mở biểu mẫu và điền các ô đã đọc được. Mở lại Chopper trên biểu mẫu và nhập “Đổi thu hộ thành 420k” để sửa COD. Các ô đã sửa tay được giữ nguyên.
 5. Kiểm tra thông tin rồi bấm **Xác nhận tạo vận đơn**. Đóng hoặc hủy biểu mẫu sẽ xóa ngữ cảnh. Backend chỉ lưu đơn sau khi bạn xác nhận.
+
+Chopper nhận dạng khóa OpenAI theo tiền tố `sk-`. Với khóa máy chủ, đặt `AI_PROVIDER=openai`, `AI_KEY_MODE=server` và `OPENAI_API_KEY` trong môi trường backend. Dùng `OPENAI_MODEL` để thay model mặc định `gpt-4.1-mini`. Khởi động lại API sau khi thay cấu hình.
+
+Chopper chỉ gửi câu mới nhất đã che số điện thoại đến nhà cung cấp. Khi mất kết nối, Chopper có thể tách thông tin bằng quy tắc cục bộ và báo cho Shop kiểm tra. Khi hết hạn mức hoặc khóa bị từ chối, Shop có thể tiếp tục nhập tay.
 
 ## Bản giao diện đang dùng
 

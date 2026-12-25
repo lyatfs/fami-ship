@@ -1,4 +1,4 @@
-# Chạy FAMI Ship với API key Gemini riêng
+# Chạy FAMI Ship với khóa Gemini hoặc OpenAI riêng
 
 Mỗi thành viên chạy frontend, backend và PostgreSQL trên máy mình. Khi mở pet Chopper bằng tài khoản SHOP, nhập API key một lần; backend lưu mã hóa trong PostgreSQL theo tài khoản đang đăng nhập. Không có tài khoản Google hay khóa dùng chung trong repo.
 
@@ -6,7 +6,7 @@ Mỗi thành viên chạy frontend, backend và PostgreSQL trên máy mình. Khi
 
 - Node.js 24 LTS (backend hỗ trợ từ 22), Git.
 - PostgreSQL 16 hoặc Docker Desktop. Nếu cài trực tiếp PostgreSQL, xem backend/README.md để tạo database và điều chỉnh cổng.
-- API key Gemini của chính bạn, lấy từ Google AI Studio. Để tránh chi phí Gemini, dùng project Free tier không bật billing; ứng dụng không thể bảo đảm miễn phí nếu bạn cung cấp khóa thuộc project trả phí.
+- Một khóa cá nhân từ OpenAI Platform hoặc Google AI Studio. Chopper nhận diện khóa OpenAI bằng tiền tố `sk-`. Mỗi tài khoản lưu một khóa tại một thời điểm. Chi phí tùy thuộc tài khoản và model của bạn. Để tránh chi phí Gemini, dùng project Free tier không bật billing; ứng dụng không thể bảo đảm miễn phí nếu bạn cung cấp khóa thuộc project trả phí.
 
 ## 2. Cài đặt từ nhánh main
 
@@ -70,11 +70,11 @@ Với database mới: đăng nhập admin, tạo Shop đang hoạt động, danh
 ## 5. Nhập và dùng key trên chatbot
 
 1. Đăng nhập SHOP, nhấn pet Chopper.
-2. Nếu chưa có khóa, chatbot hiện ô **Khóa API Gemini cá nhân**. Dán khóa, bấm **Lưu khóa**.
+2. Nếu chưa có khóa, chatbot hiện ô **Khóa API Gemini hoặc OpenAI cá nhân**. Dán khóa, bấm **Lưu khóa**.
 3. Giao diện xóa nội dung ô nhập sau khi gửi. Backend lưu khóa mã hóa; trạng thái chỉ trả 4 ký tự cuối, không trả khóa đầy đủ.
-4. Nhập mô tả vận đơn. Chopper tự mở biểu mẫu và hỏi phần còn thiếu. Để sửa, mở lại Chopper và nhập “Đổi thu hộ thành 420k”. Kiểm tra các ô trước khi bấm **Xác nhận tạo vận đơn**. Đóng biểu mẫu sẽ xóa ngữ cảnh. Lưu khóa chưa kiểm tra quyền gọi Gemini.
+4. Nhập mô tả vận đơn. Chopper tự mở biểu mẫu và hỏi phần còn thiếu. Để sửa, mở lại Chopper và nhập “Đổi thu hộ thành 420k”. Kiểm tra các ô trước khi bấm **Xác nhận tạo vận đơn**. Đóng biểu mẫu sẽ xóa ngữ cảnh. Lưu khóa chưa kiểm tra quyền gọi dịch vụ AI.
 5. Đóng/mở chatbot, tải lại trang hoặc khởi động lại backend vẫn dùng khóa đã lưu. Đăng xuất không xóa khóa.
-6. Nhấn **Khóa Gemini** để thay khóa hoặc **Xóa khóa**. Xóa tại đây không thu hồi khóa trên Google AI Studio.
+6. Nhấn **Khóa AI** để thay khóa hoặc **Xóa khóa**. Xóa tại đây không thu hồi khóa tại nhà cung cấp.
 
 Khóa không lưu trong localStorage/sessionStorage. Các tài khoản khác nhau có khóa riêng kể cả khi liên kết cùng Shop. Nếu nhiều tài khoản nhập cùng khóa, chúng dùng chung trạng thái quota trong database. Các khóa khác nhau cùng project Google vẫn chia sẻ quota thực tế của Google; backend chưa có mã project để gom chúng trước khi nhà cung cấp trả lỗi.
 
@@ -89,6 +89,8 @@ Không có tự mua token, nạp tiền, đổi model/key dự phòng hoặc t�
 - Chưa có mã vùng: quản trị bổ sung danh mục vùng phục vụ; key Gemini không tự tạo dữ liệu địa chỉ.
 
 Cấu hình mặc định dùng `AI_KEY_MODE=server` với `GEMINI_API_KEY`. Lệnh `npm run ai:setup` bật `AI_KEY_MODE=user`. Chế độ này yêu cầu khóa riêng của người đăng nhập và không dùng khóa máy chủ dự phòng.
+
+Với khóa OpenAI dùng chung trên máy chủ, đặt `AI_PROVIDER=openai`, `AI_KEY_MODE=server` và `OPENAI_API_KEY`. Model mặc định là `gpt-4.1-mini`, có thể đổi bằng `OPENAI_MODEL`. Khởi động lại backend sau khi thay đổi.
 
 ## 7. Kiểm thử
 

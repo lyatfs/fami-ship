@@ -1,6 +1,8 @@
 import { parseLabelledMoney, parseVietnameseAmount } from './money.js';
 import { z } from 'zod';
 import { activeAreas, addressArea } from '../shipments/areas.js';
+import { prepareTurn, finishTurn } from './turn.js';
+import { readWithRules } from './rules.js';
 
 const text = z.string().trim().min(1).max(1000);
 export const contextSchema = z.strictObject({
@@ -117,7 +119,7 @@ function response(fields, missing) {
 }
 
 // Context is scoped to one form. Only the latest message can reach the model.
-export async function conversationDraft(db, {text: message, context}, extract, demo) {
+export async function conversationDraft(db, {text: message, context, turn}, extract, demo) {
   const areas = await activeAreas(db, 'DELIVERY');
   const fields = { ...context };
   const next = nextField(fields, areas);
@@ -127,6 +129,20 @@ export async function conversationDraft(db, {text: message, context}, extract, d
   const weight = parseWeight(message);
   const number = phone(message);
   const start = /^(?:tao (?:van )?don(?: moi)?|gui hang)[.!]?$/.test(cleaned(message));
+  const action = prepareTurn(message, { ...turn, fields });
+  if (!start && (action.handled || action.addressUnknown || action.source !== message)) {
+    const draft = action.handled || action.addressUnknown
+      ? {status: 'DRAFT', fields: {}, issues: []}
+      : await readWithRules(action.source);
+    if (draft.status === 'SPLIT_REQUIRED') return {version: 1, ...draft};
+    const result = finishTurn(action, draft);
+    const updated = contextSchema.parse(result.fields);
+    const answer = response(updated, nextField(updated, areas));
+    if (result.question) answer.question = result.question;
+    answer.turn = {pending: result.context.pending, goodsPrice: result.goodsPrice};
+    answer.review = result.review;
+    return answer;
+  }
   if (/^(?:huy don|tra don|xoa don|xac nhan|luu don|luu lai|gui di)\b/.test(cleaned(message))) {
     return { version: 1, status: 'UNSUPPORTED', fields: {}, issues: [] };
   }
@@ -162,6 +178,12 @@ export async function conversationDraft(db, {text: message, context}, extract, d
     const incoming = draft.status === 'DRAFT' ? draft.fields : demo ? demoFields(message, areas, context) : {};
     if (!Object.keys(incoming).length && !followup) return draft;
     for (const key of keys) add(fields, key, incoming[key]);
+    const fallback = draft.issues?.find(issue => issue.code === 'RULE_FALLBACK');
+    if (fallback) {
+      const answer = response(fields, nextField(fields, areas));
+      answer.issues.push(fallback);
+      return answer;
+    }
   }
 
   return response(fields, nextField(fields, areas));

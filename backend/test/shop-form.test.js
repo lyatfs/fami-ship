@@ -11,6 +11,36 @@ const six = {
   parceldescription: 'Áo', weight: 0.5, codamount: 0,
 };
 
+test('compact shipment, quantity, price and COD follow-ups work on the six-field form', async () => {
+  const token = await login('shop.an');
+  const client = api({ai:{enabled:true,provider:'fake',userRpm:100,shopRpm:100}});
+  const turn = async (text, context = {}) => (await client.post('/api/ai/shipment-draft')
+    .set('Authorization', 'Bearer ' + token).send({ text, context }).expect(200)).body.data;
+  const first = await turn('gui2aochoAn');
+  assert.equal(first.fields.receivername, 'An');
+  const more = await turn('thêm 1 áo', first.fields);
+  assert.equal(more.fields.parceldescription, '3 áo');
+  const price = await turn('giá hàng', more.fields);
+  const answered = await turn('100k', { fields: price.fields, ...price.turn });
+  assert.equal(answered.turn.goodsPrice, 100000);
+  assert.equal(answered.fields.codamount, undefined);
+  const cod = await turn('thu hộ', answered.context);
+  const result = await turn('80k', cod.context);
+  assert.equal(result.fields.codamount, 80000);
+  assert.equal(result.fields.parceldescription, '3 áo');
+  assert.equal(result.turn.goodsPrice, 100000);
+});
+
+test('a connection error returns a local draft and a visible warning', async () => {
+  const token = await login('shop.an');
+  const client = api({ai:{enabled:true,provider:'gemini',keyMode:'server',
+    readShipment:async()=>{throw Object.assign(new Error('offline'),{code:'ENETUNREACH'});}}});
+  const { body: { data } } = await client.post('/api/ai/shipment-draft')
+    .set('Authorization','Bearer '+token).send({text:'Gửi cho An, 2 áo, thu 10tr',context:{}}).expect(200);
+  assert.equal(data.fields.codamount, 10000000);
+  assert.ok(data.issues.some(i=>i.code==='RULE_FALLBACK'));
+});
+
 test('edits change just one field, reject ambiguous amounts and never trigger a save', async () => {
   const token = await login('shop.an');
   let calls = 0;

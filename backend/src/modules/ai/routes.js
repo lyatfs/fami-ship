@@ -9,9 +9,17 @@ import { requireActiveShop } from '../shipments/service.js';
 import { keyMetadata, saveKey, loadKey, deleteKey } from './credentials.js';
 import { createShipmentReader } from './reader.js';
 import { contextSchema, conversationDraft } from './conversation.js';
+import { contextSchema as turnSchema } from './turn.js';
+import { historySchema } from './dialogue.js';
+import { isNetworkFailure } from './fallback.js';
+import { readWithRules } from './rules.js';
 import { buildDraft, draftError, guardedRead, quotaStatus } from './service.js';
 
-const input = z.strictObject({ text: z.string().trim().min(1).max(1000), context: contextSchema.optional() });
+const input = z.strictObject({
+  text: z.string().trim().min(1).max(1000),
+  context: z.union([contextSchema, turnSchema]).optional(),
+  history: historySchema.optional(),
+});
 const db = { query };
 
 function draftLimits({ userRpm, shopRpm }) {
@@ -25,8 +33,13 @@ function draftLimits({ userRpm, shopRpm }) {
 export function aiRoutes(options = {}) {
   const ai = { ...config.ai, ...options };
   const router = securedRouter();
-  const personal = ai.provider === 'gemini' && ai.keyMode === 'user';
-  const readShipment = ai.enabled && !personal && (ai.readShipment || createShipmentReader({ ai, quotaGuard: { run: guardedRead, status: quotaStatus } }));
+  const personal = ai.provider !== 'fake' && ai.keyMode === 'user';
+  const quotaFor = scope => ({ run: fn => guardedRead(fn, scope), status: () => quotaStatus(scope) });
+  const readShipment = ai.enabled && !personal && (ai.readShipment || createShipmentReader({ ai, quotaGuard: quotaFor(ai.provider) }));
+  async function ensureServerQuota() {
+    if (!personal && ai.provider === 'openai')
+      await query("INSERT INTO ai_quota(provider) VALUES ('openai') ON CONFLICT DO NOTHING");
+  }
 
   async function status(user) {
     const eligible = user.role === 'SHOP' && Boolean(user.shops[0]) && await canView(db, user, 'shipments')
@@ -35,13 +48,16 @@ export function aiRoutes(options = {}) {
     if (!eligible) return { ...base, code: 'AI_FORBIDDEN' };
     if (!ai.enabled) return { ...base, code: 'AI_DISABLED' };
     if (ai.provider === 'fake') return { ...base, provider: 'fake', available: true, code: null };
-    const info = { ...base, provider: 'gemini', keyMode: ai.keyMode };
+    const info = { ...base, provider: ai.provider, keyMode: ai.keyMode };
     try {
-      if (!personal) return { ...info, ...await quotaStatus() };
+      if (!personal) {
+        await ensureServerQuota();
+        return { ...info, ...await quotaStatus(ai.provider) };
+      }
       info.credential = await keyMetadata(user.usercode);
       if (!info.credential.configured) return { ...info, code: 'AI_KEY_REQUIRED' };
-      const { scope } = await loadKey(user.usercode, ai.encryptionKey);
-      return { ...info, ...await quotaStatus(scope) };
+      const { scope, provider } = await loadKey(user.usercode, ai.encryptionKey);
+      return { ...info, provider, ...await quotaStatus(scope) };
     } catch (err) {
       return { ...info, code: err instanceof AppError ? err.code : 'AI_QUOTA_STORE_UNAVAILABLE' };
     }
@@ -55,13 +71,13 @@ export function aiRoutes(options = {}) {
   const keyAccess = [requirePage('shipments'), async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     await requireActiveShop(db, req.user);
-    if (!ai.enabled || !personal) throw new AppError(503, 'Chưa bật khóa Gemini cá nhân.');
+    if (!ai.enabled || !personal) throw new AppError(503, 'Chưa bật khóa AI cá nhân.');
     next();
   }];
   const keyInput = z.strictObject({ apiKey: z.string().trim().min(20).max(256).regex(/^[A-Za-z0-9_.-]+$/) });
   router.put('/ai/credential', ...keyAccess, async (req, res) => {
     const parsed = keyInput.safeParse(req.body);
-    if (!parsed.success) throw invalid('Kiểm tra lại khóa Gemini.');
+    if (!parsed.success) throw invalid('Kiểm tra lại khóa AI.');
     res.json({ data: await saveKey(req.user.usercode, parsed.data.apiKey, ai.encryptionKey) });
   });
   router.delete('/ai/credential', ...keyAccess, async (req, res) => {
@@ -74,13 +90,21 @@ export function aiRoutes(options = {}) {
     if (!ai.enabled) throw new AppError(503, 'Trợ lý đang tắt. Bạn có thể nhập tay.');
     const parsed = input.safeParse(req.body);
     if (!parsed.success) throw invalid('Kiểm tra thông tin bản nháp và tin nhắn từ 1 đến 1.000 ký tự.');
-    req.body = parsed.data;
+    const { text, context } = parsed.data;
+    // Older clients wrap the draft in {fields, pending, goodsPrice}. Only the
+    // current form and the last question are needed. Never forward chat history.
+    if (context?.fields) {
+      const fields = contextSchema.strip().safeParse(context.fields);
+      if (!fields.success) throw invalid('Kiểm tra lại giá trị các ô trong bản nháp.');
+      req.body = { text, context: fields.data, turn: { pending: context.pending, goodsPrice: context.goodsPrice } };
+    } else req.body = { text, context };
     next();
   }, ...draftLimits(ai), async (req, res) => {
     const saved = personal ? await loadKey(req.user.usercode, ai.encryptionKey) : null;
+    await ensureServerQuota();
     const reader = readShipment || ai.readShipment || createShipmentReader({
-      ai: { ...ai, apiKey: saved.apiKey },
-      quotaGuard: { run: fn => guardedRead(fn, saved.scope), status: () => quotaStatus(saved.scope) },
+      ai: { ...ai, apiKey: saved.apiKey, provider: saved.provider },
+      quotaGuard: quotaFor(saved.scope),
     });
     const disconnect = new AbortController();
     const deadline = AbortSignal.timeout(ai.timeoutMs);
@@ -94,10 +118,20 @@ export function aiRoutes(options = {}) {
       return Promise.race([reader(req.body.text, signal, saved?.apiKey), aborted]);
     };
     try {
-      const extract = async () => buildDraft(ai.provider === 'gemini' && ai.readShipment ? await guardedRead(read, saved?.scope) : await read());
+      const extract = async () => {
+        try {
+          const result = ai.provider !== 'fake' && ai.readShipment
+            ? await guardedRead(read, saved?.scope ?? ai.provider) : await read();
+          return buildDraft(result);
+        } catch (err) {
+          if (signal.aborted || !isNetworkFailure(err)) throw err;
+          return buildDraft(await readWithRules(req.body.text));
+        }
+      };
       const data = req.body.context
         ? await conversationDraft(db, req.body, extract, ai.provider === 'fake')
         : await extract();
+      if (req.body.turn && data.status === 'DRAFT') data.context = { fields: data.fields, ...data.turn };
       if (!res.destroyed) res.json({ data });
     } catch (err) {
       if (!res.destroyed) res.json({ data: draftError(err, res, deadline.aborted) });

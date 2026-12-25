@@ -10,11 +10,11 @@ const labels = {
 };
 const blockedMessages = {
   CHECKING: 'Đang kiểm tra trạng thái trợ lý…',
-  AI_KEY_REQUIRED: 'Nhập khóa Gemini của bạn để dùng trợ lý.',
-  AI_KEY_STORAGE_UNAVAILABLE: 'Chưa thể mở kho khóa Gemini. Bạn vẫn có thể nhập tay.',
+  AI_KEY_REQUIRED: 'Nhập khóa Gemini hoặc OpenAI của bạn để dùng trợ lý.',
+  AI_KEY_STORAGE_UNAVAILABLE: 'Chưa thể mở kho khóa AI. Bạn vẫn có thể nhập tay.',
   AI_DISABLED: 'Trợ lý chưa được bật. Bạn vẫn có thể nhập tay.',
   AI_FORBIDDEN: 'Tài khoản không được dùng trợ lý tạo đơn.',
-  AI_QUOTA_EXHAUSTED: 'Đã hết hạn mức Gemini trong ngày. Hãy chờ được cấp lại.',
+  AI_QUOTA_EXHAUSTED: 'Đã hết hạn mức AI trong ngày. Hãy chờ được cấp lại.',
   AI_CREDITS_EXHAUSTED: 'Hạn mức tín dụng đã hết. Trợ lý đang khóa.',
   AI_RATE_LIMITED: 'Đã chạm giới hạn lượt gọi. Vui lòng chờ.',
   AI_QUOTA_BUSY: 'Trợ lý đang xử lý yêu cầu khác.',
@@ -37,7 +37,7 @@ export function mountShipmentPet({ openShipment, currentForm }) {
       <div class="pet-availability" role="status" hidden></div>
       <section class="pet-key-settings" hidden>
         <form class="pet-key-form">
-          <label for="pet-api-key">Khóa API Gemini cá nhân</label>
+          <label for="pet-api-key">Khóa API Gemini hoặc OpenAI cá nhân</label>
           <input id="pet-api-key" type="password" minlength="20" maxlength="256" autocomplete="off" required>
           <small>Khóa được mã hóa trên máy chủ và chỉ dùng cho tài khoản của bạn.</small>
           <div>
@@ -50,7 +50,7 @@ export function mountShipmentPet({ openShipment, currentForm }) {
       <div class="pet-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
       <div class="pet-tools">
         <button type="button" class="pet-manual">Tạo vận đơn thủ công</button>
-        <button type="button" class="pet-key-toggle" hidden>Khóa Gemini</button>
+        <button type="button" class="pet-key-toggle" hidden>Khóa AI</button>
         <button type="button" class="pet-refresh">Kiểm tra hạn mức</button>
         <button type="button" class="pet-clear">Xóa dữ liệu AI</button>
       </div>
@@ -85,6 +85,7 @@ export function mountShipmentPet({ openShipment, currentForm }) {
     refreshButton = root.querySelector('.pet-refresh');
   const manual = root.querySelector('.pet-manual');
   let pendingFields = {};
+  let turn;
   let generation = 0,
     owner,
     active = false,
@@ -116,8 +117,8 @@ export function mountShipmentPet({ openShipment, currentForm }) {
     send.disabled = busy || !status.available;
     manual.disabled = busy || status.manualEntryAllowed === false;
     root.querySelector('.pet-footer-note').textContent =
-      status.available && status.provider === 'gemini'
-        ? 'Hệ thống che số điện thoại trước khi gửi tên và địa chỉ đến Gemini.'
+      status.available && ['gemini', 'openai'].includes(status.provider)
+        ? 'Hệ thống che số điện thoại trước khi gửi tên và địa chỉ đến ' + (status.provider === 'openai' ? 'OpenAI.' : 'Gemini.')
         : 'Bạn kiểm tra và xác nhận trước khi tạo đơn.';
     banner.hidden = status.available && status.provider !== 'fake';
     banner.textContent = status.available
@@ -187,6 +188,9 @@ export function mountShipmentPet({ openShipment, currentForm }) {
     );
     // Until the form opens, keep even a complete draft in memory for the next turn.
     pendingFields = fields;
+    turn = draft.turn;
+    const fallback = draft.issues?.find(issue => issue.code === 'RULE_FALLBACK');
+    if (fallback) message(fallback.message);
     const valid = () => active && controller === request && !request.signal.aborted;
     let applied;
     if (Object.keys(fields).length) {
@@ -254,6 +258,7 @@ export function mountShipmentPet({ openShipment, currentForm }) {
     }
   }
   function reset() {
+    turn = undefined;
     generation++;
     keyController?.abort();
     keyController = null;
@@ -282,6 +287,7 @@ export function mountShipmentPet({ openShipment, currentForm }) {
     example.textContent = 'Dùng câu mẫu';
     example.onclick = () => {
       pendingFields = {};
+      turn = undefined;
       input.value =
         'Gửi cho Nguyễn Văn An, 0987654321, 175 Ngõ Quỳnh, Hà Nội, 2 chiếc áo, nặng 500g, thu hộ 450k.';
       input.oninput();
@@ -369,9 +375,10 @@ export function mountShipmentPet({ openShipment, currentForm }) {
     controller = request;
     const timeout = setTimeout(() => request.abort(), 65000);
     try {
+      const fields = target?.context() ?? pendingFields;
       const draft = await apiRequest('/ai/shipment-draft', {
         method: 'POST',
-        body: { text, context: target?.context() ?? pendingFields },
+        body: { text, context: turn ? { fields, ...turn } : fields },
         signal: request.signal,
       });
       if (controller === request) await showDraft(draft, request, previous);

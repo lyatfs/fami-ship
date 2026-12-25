@@ -7,7 +7,7 @@ import { classify, quotaError } from './quota.js';
 
 const text = z.string().trim().min(1).max(1000);
 const cm = z.int().positive().max(99999999);
-const fieldsSchema = z.strictObject({
+export const fieldsSchema = z.strictObject({
   receivername: text, receiverphone: z.string().regex(/^0\d{9}$/), receiveraddress: text, parceldescription: text,
   weight: z.number().positive().max(99999999.99).multipleOf(0.01), length: cm, width: cm, height: cm,
   codamount: z.int().nonnegative(), declaredvalue: z.int().nonnegative(), shippingfeepayer: z.enum(['SHOP', 'RECEIVER']),
@@ -89,8 +89,8 @@ export async function guardedRead(read, scope = 'gemini') {
 
 export function draftError(err, res, timedOut) {
   const code = err.code || err.message;
-  if ([400,401,403].includes(Number(err.status))) {
-    throw Object.assign(new AppError(422, 'Gemini từ chối yêu cầu. Kiểm tra API key, quyền truy cập và model; bạn có thể thay khóa trong chatbot.'), {code:'AI_PROVIDER_REJECTED',manualEntryAllowed:true});
+  if ([400,401,403,404].includes(Number(err.status))) {
+    throw Object.assign(new AppError(422, 'Nhà cung cấp AI từ chối yêu cầu. Kiểm tra API key, quyền truy cập và model; bạn có thể thay khóa trong chatbot.'), {code:'AI_PROVIDER_REJECTED',manualEntryAllowed:true});
   }
   if (timedOut || err.name === 'TimeoutError' || code === 'AI_TIMEOUT' || err.status === 504) {
     throw new AppError(504, 'Chưa đọc được câu nhập. Bạn có thể nhập tay hoặc thử lại.');

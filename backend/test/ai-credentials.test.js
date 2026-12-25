@@ -70,3 +70,30 @@ test('the Gemini SDK uses the signed-in Shop key and never sends the phone numbe
   assert.equal(result.body.data.fields.receiverphone, '0987654321');
   assert.equal(result.body.data.fields.codamount, 1200000);
 });
+
+test('OpenAI uses the signed-in Shop key and masked message without sending history', async t => {
+  const key = 'sk-test-example-account-1234567';
+  const client = api({ ai: settings });
+  await save(client, key, moc).expect(200);
+  const status = await auth(client.get('/api/ai/status'), moc).expect(200);
+  assert.equal(status.body.data.provider, 'openai');
+  assert.equal(status.body.data.available, true);
+  let sent;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const body = JSON.parse(init.body);
+    sent = { url, key: init.headers.Authorization, body };
+    const raw = { intent:'CREATE_ONE', ...Object.fromEntries(parts.map(k => [k, null])), ambiguous: [],
+      receiverName:'An', phoneRef:body.input.match(/\[TEL_[a-f0-9-]+\]/)?.[0], codText:'thu 10tr' };
+    return Response.json({status:'completed', output:[{type:'message', content:[{type:'output_text',text:JSON.stringify(raw)}]}]});
+  });
+  const response = await auth(client.post('/api/ai/shipment-draft'), moc).send({
+    text: 'Gửi cho An, 0987654321, thu 10tr', context: { fields: {}, pending: null },
+    history: [{role:'user',content:'unrelated-old-message'}],
+  }).expect(200);
+  assert.equal(sent.url, 'https://api.openai.com/v1/responses');
+  assert.equal(sent.key, 'Bearer ' + key);
+  assert.equal(sent.body.store, false);
+  assert.doesNotMatch(JSON.stringify(sent.body), /0987654321|unrelated-old-message/);
+  assert.equal(response.body.data.fields.receiverphone, '0987654321');
+  assert.equal(response.body.data.fields.codamount, 10000000);
+});

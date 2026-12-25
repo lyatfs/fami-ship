@@ -49,6 +49,8 @@ Nếu ghi "khoảng/tầm 1tr2", nhiều số tiền trái nhau hoặc sửa ti�
 Không sử dụng lịch sử chat không được cung cấp để suy đoán ngữ cảnh.
 Quy tắc chép nhãn bắt buộc cho các trường tiền:
 - Trong "thu hộ 450k", codText phải là "thu hộ 450k", tuyệt đối không chỉ trả "450k".
+- Trong đơn hàng, "thu 10tr" là yêu cầu thu hộ, chép nguyên "thu 10tr" vào codText. Không lấy phí ship làm COD.
+- Trong "thu cod 10tr", codText phải là "thu cod 10tr"; giữ cả động từ thu và nhãn COD.
 - Trong "COD: 250.000đ", codText phải là "COD: 250.000đ".
 - Trong "không thu hộ", codText phải là "không thu hộ".
 - Trong "khai giá 300k", declaredText phải là "khai giá 300k".

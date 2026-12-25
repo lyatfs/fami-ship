@@ -1,0 +1,17 @@
+flowchart TB
+    A([Bắt đầu: kiện tại kho đích]) --> B{AT_DESTINATION, đúng kho, không chặn, không trùng nhiệm vụ?}
+    B -- Không --> X[Giữ chờ và nêu lý do] --> Z([Kết thúc])
+    B -- Có --> C[Điều phối chọn shipper đúng vùng và kho]
+    C --> D[Backend kiểm tra lại và tạo DeliveryTask ASSIGNED]
+    D --> E{Shipper đã nhận kiện thực tế?}
+    E -- Chưa --> F[Giữ ASSIGNED và AT_DESTINATION] --> Z
+    E -- Rồi --> G[IN_PROGRESS; OUT_FOR_DELIVERY]
+    G --> H[Shipper nhập kết quả và dữ liệu bắt buộc]
+    H --> I{SUCCESS có bằng chứng và thu đủ COD?}
+    I -- Có --> J[Tạo DeliveryAttempt; task COMPLETED; kiện DELIVERED]
+    J --> K{Tất cả kiện của vận đơn DELIVERED?}
+    K -- Có --> L[Phát DELIVERY_COMPLETED sau commit] --> Z
+    K -- Không --> Z
+    I -- Không --> M{Kết quả FAILED có lý do?}
+    M -- Không --> N[Trả lỗi và giữ dữ liệu đang nhập] --> H
+    M -- Có --> O[Tạo DeliveryAttempt; task FAILED; kiện DELIVERY_FAILED] --> P[Chuyển sang Activity 2]

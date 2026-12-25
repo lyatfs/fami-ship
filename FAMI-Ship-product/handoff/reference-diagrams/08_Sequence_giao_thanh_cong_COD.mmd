@@ -1,0 +1,23 @@
+sequenceDiagram
+    autonumber
+    actor Shipper
+    participant UI as Giao diện giao hàng
+    participant Svc as DeliveryService
+    participant DB as CSDL
+    participant Pub as EventPublisher
+    participant H as Hùng/COD
+    Shipper->>UI: Nhập SUCCESS, proof, amountCollected
+    UI->>Svc: submitAttempt(taskCode, payload, requestId)
+    Svc->>DB: Kiểm tra shipper, task IN_PROGRESS, parcel OUT_FOR_DELIVERY, COD
+    alt Sai quyền/trạng thái hoặc thiếu proof/COD
+        DB-->>Svc: Không hợp lệ
+        Svc-->>UI: Lỗi cụ thể, không lưu kết quả
+    else Hợp lệ
+        Svc->>DB: Transaction tạo DeliveryAttempt, task COMPLETED, parcel DELIVERED và TrackingEvent
+        DB-->>Svc: Commit và danh sách trạng thái kiện cùng shipment
+        Svc-->>UI: Kết quả đã lưu
+        alt Tất cả kiện DELIVERED
+            Svc->>Pub: DELIVERY_COMPLETED(eventId, shipmentCode, attemptCode, COD)
+            Pub->>H: Gửi sự kiện, chống xử lý trùng theo eventId
+        end
+    end

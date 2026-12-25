@@ -1,0 +1,71 @@
+erDiagram
+    Shipment ||--o{ Parcel : contains
+    Parcel ||--o{ DeliveryTask : has_history
+    User ||--o{ DeliveryTask : assigned_shipper
+    DeliveryTask ||--o{ DeliveryAttempt : has_attempts
+    Parcel ||--o{ ReturnRequest : may_return
+    Parcel ||--o{ Incident : may_have
+    Parcel ||--o{ TrackingEvent : has_history
+    ReturnRequest ||--o{ ReturnHandover : handover_reference
+
+    Shipment {
+      string shipmentcode PK
+      decimal codamount
+    }
+    Parcel {
+      string parcelcode PK
+      string shipmentcode FK
+      string parcelstatus
+      string currentfacilitycode
+      string finalfacilitycode
+    }
+    User {
+      string usercode PK
+    }
+    DeliveryTask {
+      string deliverytaskcode PK
+      string parcelcode FK
+      string shipperusercode FK
+      string assignedbyusercode FK
+      string taskstatus
+      datetime returnedtofacilityat
+      string returnedtofacilitybyusercode FK
+    }
+    DeliveryAttempt {
+      string deliveryattemptcode PK
+      string deliverytaskcode FK
+      datetime deliverytime
+      string deliveryresult
+      string failurereason
+      string deliveryproof
+      decimal amountcollected
+      string collectionmethod
+    }
+    ReturnRequest {
+      string returnrequestcode PK
+      string shipmentcode FK
+      string parcelcode FK
+      string returnstatus
+      string returnreason
+      string returnfacilitycode FK
+      string approvedbyusercode FK
+    }
+    ReturnHandover {
+      string returnhandovercode PK
+      string returnrequestcode FK
+      string handoverstatus
+    }
+    Incident {
+      string incidentcode PK
+      string parcelcode FK
+      string incidenttype
+      string incidentstatus
+      boolean blocksflow
+      string resolvedbyusercode FK
+    }
+    TrackingEvent {
+      string trackingeventcode PK
+      string parcelcode FK
+      string previousstatus
+      string newstatus
+    }

@@ -1,9 +1,9 @@
 import { mkdir, readFile, writeFile, rename, unlink, open, access } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 const messages = {
-  AI_CREDITS_EXHAUSTED: 'Gemini đã hết số dư. AI tạm khóa; bạn vẫn có thể nhập tay.',
-  AI_QUOTA_EXHAUSTED: 'Hạn mức Gemini trong ngày đã hết. Vui lòng chờ quota được làm mới hoặc nhập tay.',
-  AI_RATE_LIMITED: 'Gemini đang giới hạn lượt gọi. Vui lòng chờ hoặc nhập tay.',
+  AI_QUOTA_EXHAUSTED: 'Hạn mức AI trong ngày đã hết. Hãy chờ được cấp lại hoặc nhập tay.',
+  AI_CREDITS_EXHAUSTED: 'Hạn mức tín dụng đã hết. AI đang khóa; bạn vẫn có thể nhập tay.',
+  AI_RATE_LIMITED: 'AI đang giới hạn lượt gọi. Hãy chờ rồi thử lại hoặc nhập tay.',
   AI_QUOTA_BUSY: 'AI đang xử lý yêu cầu khác. Vui lòng thử lại sau.',
   AI_QUOTA_STORE_UNAVAILABLE: 'Chưa kiểm tra được hạn mức AI. Bạn có thể nhập tay.'
 }
@@ -24,11 +24,12 @@ export function nextPacificMidnight(now) {
   for (let i = 0; i < 3; i++) { const p = parts(new Date(guess)); guess += wall - Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second) }
   return new Date(guess).toISOString()
 }
-export function classify(error, now) {
+export { classify as classifyQuota }
+export function classify(error, now = Date.now()) {
   let body = error?.error ?? error?.response?.data?.error
   if (!body) { try { const parsed = JSON.parse(error?.message); body = parsed.error ?? parsed } catch {} }
   const status = Number(error?.status ?? error?.response?.status ?? body?.code ?? error?.code)
-  if (status === 402) return { code: 'AI_CREDITS_EXHAUSTED', retryAt: null }
+  if (status === 402 || error?.code === 'AI_CREDITS_EXHAUSTED') return { code: 'AI_CREDITS_EXHAUSTED', retryAt: null }
   if (status !== 429) return null
   const details = JSON.stringify(body?.details ?? error?.details ?? [])
   const daily = /(?:PerDay|requests_per_day|tokens_per_day)/i.test(details)

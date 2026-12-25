@@ -107,3 +107,25 @@ export async function fakeExtract(text) {
   if (text === 'Thử quá thời gian') throw new Error('AI_TIMEOUT');
   return { ...raw, intent: 'OTHER' };
 }
+
+export function makeOpenAIExtractor({apiKey, model = 'gpt-4.1-mini', timeoutMs = 30000, fetchImpl = fetch}) {
+  if (!apiKey) throw new Error('OPENAI_API_KEY_REQUIRED');
+  const schema = z.toJSONSchema(Extraction);
+  delete schema.$schema;
+  return async (maskedText, signal) => {
+    const deadline = AbortSignal.timeout(timeoutMs);
+    const response = await fetchImpl('https://api.openai.com/v1/responses', {
+      method: 'POST', signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+      headers: {'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json'},
+      body: JSON.stringify({model, store: false, instructions: EXTRACTION_INSTRUCTIONS, input: maskedText,
+        text: {format: {type: 'json_schema', name: 'shipment', strict: true, schema}}})
+    });
+    const body = await response.json();
+    if (!response.ok) throw Object.assign(new Error('OPENAI_REQUEST_FAILED'), {
+      status: response.status, code: body.error?.code === 'insufficient_quota' ? 'AI_CREDITS_EXHAUSTED' : 'AI_PROVIDER_ERROR'
+    });
+    const text = (body.output || []).filter(x=>x.type==='message').flatMap(x=>x.content || []).filter(x=>x.type==='output_text').map(x=>x.text).join('');
+    if (body.status !== 'completed' || !text.trim()) throw new Error('AI_NO_USABLE_OUTPUT');
+    try { return Extraction.parse(JSON.parse(text)); } catch { throw new Error('AI_INVALID_OUTPUT'); }
+  };
+}

@@ -11,7 +11,7 @@ function wholeFragment(text, fragment) {
   if (index < 0) return false;
   const before = text.slice(0, index);
   const after = text.slice(index + part.length);
-  return !/(?:\w|[-−+]\s*|\d[.,]|\bkhong )$/.test(before)
+  return !/(?:\w|[-−+]\s*|\d[.,]|\b(?:khong|ko|k)\s+(?:thu\s+)?)$/.test(before)
     && !/^(?:\w|[.,]\d|\s+(?:k|nghin|ngan|trieu|tr|ty|lan)\b)/.test(after);
 }
 
@@ -81,8 +81,16 @@ export function normalize(input, { maskedText, phoneMap }) {
   const revised = /\b(?:doi thanh|sua thanh|thay bang|doi lai|sua lai|tam(?=\s+\d)|khoang|uoc chung)\b/.test(text)
     || (phoneMap.size > 1 && /\b(?:hay|hoac)\s+\[tel_/i.test(text));
   const changed = revised || /(?:\b(?:hay|hoac)\b|\/)\s*\d/.test(text);
-  const cod = money(raw.codText, 'cod');
-  if (cod !== undefined && wholeFragment(text, raw.codText) && !changed && !/\b(?:moi|2 lan)\b/.test(text) && text.match(/\b(?:thu ho|cod)\b/g)?.length === 1) fields.codamount = cod;
+  // A standalone collection instruction can omit "hộ" or "COD".
+  // Require a complete clause so fees, negations and alternatives cannot become COD.
+  const short = text.match(/(?:^|[,;.!?]\s*)(thu\s*[:=]?\s+(\d[^;!?]*?))\s*(?=$|[,;.!?](?!\d))/);
+  const labels = text.match(/\b(?:thu ho|cod|thu(?=\s*[:=]?\s+\d))\b/g) || [];
+  const explicit = money(raw.codText, 'cod');
+  const allowShort = short && !raw.ambiguous.includes('codText')
+    && (!raw.codText || [short[1],short[2]].includes(fold(raw.codText)))
+    && !/\b(?:phi|ship|cuoc|khong thu|ko thu|k thu)\b/.test(text);
+  const cod = allowShort ? money('cod ' + short[2], 'cod') : explicit;
+  if (cod !== undefined && (allowShort || wholeFragment(text, raw.codText)) && !changed && !/\b(?:moi|2 lan)\b/.test(text) && labels.length === 1) fields.codamount = cod;
   else warn('codamount', 'COD_UNKNOWN', 'Xác nhận số tiền COD bằng đồng hoặc nhập 0 nếu không thu hộ.');
   if (raw.declaredText || raw.ambiguous.includes('declaredText') || /\b(khai gia|gia tri khai bao)\b/.test(text)) {
     const declared = money(raw.declaredText, 'declared');
