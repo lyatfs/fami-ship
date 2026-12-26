@@ -40,7 +40,7 @@ export function createGeminiExtractor(options = {}) {
   const extractor = async function extract(maskedText, signal) {
 
     signal?.throwIfAborted()
-    const text = inputSchema.parse(maskedText)
+    const text = inputSchema.parse(maskedText).normalize('NFC')
     const refs = [...new Set(text.match(/\[TEL_[a-f0-9-]+\]/g) || [])]
     const phoneRef = { anyOf: [{ type: 'null' }, ...(refs.length ? [{ type: 'string', enum: refs }] : [])] }
     const requestSchema = { ...responseJsonSchema, properties: { ...responseJsonSchema.properties, phoneRef } }
@@ -64,7 +64,7 @@ export function createGeminiExtractor(options = {}) {
 
     for (const key of parts) {
       const value = raw[key]
-      if (value !== null && (!value.trim() || !text.includes(value))) {
+      if (value !== null && (!value.trim() || !text.includes(value.normalize('NFC')))) {
         throw new Error('UNSUPPORTED_FRAGMENT')
       }
     }
@@ -108,7 +108,7 @@ export async function fakeExtract(text) {
   return { ...raw, intent: 'OTHER' };
 }
 
-export function makeOpenAIExtractor({apiKey, model = 'gpt-4.1-mini', timeoutMs = 30000, fetchImpl = fetch}) {
+export function makeOpenAIExtractor({apiKey, model = 'gpt-6-luna', timeoutMs = 30000, fetchImpl = fetch}) {
   if (!apiKey) throw new Error('OPENAI_API_KEY_REQUIRED');
   const schema = z.toJSONSchema(Extraction);
   delete schema.$schema;
@@ -122,7 +122,7 @@ export function makeOpenAIExtractor({apiKey, model = 'gpt-4.1-mini', timeoutMs =
     });
     const body = await response.json();
     if (!response.ok) throw Object.assign(new Error('OPENAI_REQUEST_FAILED'), {
-      status: response.status, code: body.error?.code === 'insufficient_quota' ? 'AI_CREDITS_EXHAUSTED' : 'AI_PROVIDER_ERROR'
+      status: response.status, retryAfter: response.headers?.get?.('retry-after'), code: body.error?.code === 'insufficient_quota' ? 'AI_CREDITS_EXHAUSTED' : 'AI_PROVIDER_ERROR'
     });
     const text = (body.output || []).filter(x=>x.type==='message').flatMap(x=>x.content || []).filter(x=>x.type==='output_text').map(x=>x.text).join('');
     if (body.status !== 'completed' || !text.trim()) throw new Error('AI_NO_USABLE_OUTPUT');

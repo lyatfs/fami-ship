@@ -1,6 +1,6 @@
 import { dashboardData } from './dashboard.js';
 import { mountShipmentPet } from './shipment-pet.js';
-import { attachShipmentDraft, shipmentKey } from './shipment-draft.js';
+import { attachShipmentDraft, submitShipment } from './shipment-draft.js';
 import { serializeCSV } from './csv.js';
 import { ROLE_NAMES } from './data.js';
 import { PAGE_ACCESS, canView, visibleShipments, visibleParcels, visibleByParcel, inScope, shipmentStatus, settlementTotals, blockingIncident, money, date, label } from './core.js';
@@ -246,9 +246,18 @@ function tripsPage(id) {
     const origin=user.facilities.includes(r.sourcefacilitycode),destination=user.facilities.includes(r.destinationfacilitycode),dispatch=user.role==='DISPATCH'&&origin,warehouse=user.role==='WAREHOUSE';
     const active=t.parcels.filter(tp=>tp.parceltripstatus!=='REMOVED'),vehicle=find(state.vehicles,'vehiclecode',t.vehiclecode);
     const weight=active.reduce((n,tp)=>{const p=parcelOf(tp.parcelcode);return n+Number(p?.actualweight??p?.weight??0)},0);
-    const volume=active.reduce((n,tp)=>{const p=parcelOf(tp.parcelcode);return n+Number(p?.actuallength??p?.length??0)*Number(p?.actualwidth??p?.width??0)*Number(p?.actualheight??p?.height??0)/1000000},0);
+    let estimated=0;
+    const volume=active.reduce((n,tp)=>{
+      const p=parcelOf(tp.parcelcode);
+      if (!p) return n;
+      const size=['length','width','height'].map(k=>p['actual'+k]??p[k]);
+      if(size.every(v=>v!=null)) return n+size[0]*size[1]*size[2]/1000000;
+      estimated++;
+      const divisor=shipmentOf(p.shipmentcode)?.pricingpolicy?.divisor??5000;
+      return n+Math.ceil(Number(p.actualweight??p.weight))*divisor/1000000;
+    },0);
     const actions=dispatch?`${t.tripstatus==='PLANNED'?btn('Gán kiện','addTripParcel',id,'primary')+runBtn('Chốt danh sách','tripReady',{tripcode:id},'',`Khóa thêm kiện vào danh sách chuyến ${id}?`):''}${['PLANNED','READY'].includes(t.tripstatus)?btn('Hủy chuyến','cancelTrip',id,'danger'):''}`:'';
-    return head('Chi tiết chuyến','Chốt danh sách → xếp thực tế → xuất chuyến → đến → đối chiếu nhận.',actions)+`<div class="detail-header"><h2 class="mono">${esc(id)}</h2>${tag(t.tripstatus)}</div><div class="section cols-2">${panel('Tuyến và phương tiện',infoGrid([['Tuyến',esc(t.routecode)],['Kho đi',esc(facilityName(r.sourcefacilitycode))],['Kho đến',esc(facilityName(r.destinationfacilitycode))],['Phương tiện',esc(t.vehiclecode)],['Dự kiến đi',esc(date(t.scheduleddeparture))],['Dự kiến đến',esc(date(t.scheduledarrival))],['Thực tế đi',esc(date(t.actualdeparture))],['Thực tế đến',esc(date(t.actualarrival))],['Khối lượng / tải trọng',`${esc(weight.toFixed(2))} / ${esc(vehicle?.payloadcapacity??'—')} kg`],['Thể tích / sức chứa',`${esc(volume.toFixed(3))} / ${esc(vehicle?.volumecapacity??'—')} m³`]]))}${panel('Điều hành chuyến',`<div class="stack"><div class="hint">Chỉ kho đến xác nhận nhận thực tế mới cập nhật trạng thái kiện tại kho đích. Sai lệch phải được ghi qua phiếu đối chiếu.</div><div class="inline-actions">${t.tripstatus==='READY'&&dispatch?runBtn('Xác nhận xuất kho','tripDepart',{tripcode:id},'primary',`Xuất chuyến ${id} với ${active.length} kiện đã xếp?`):''}${t.tripstatus==='DEPARTED'&&(user.role==='DISPATCH'||warehouse)&&destination?runBtn('Xác nhận chuyến đến','tripArrive',{tripcode:id},'primary',`Xác nhận chuyến ${id} đã đến ${facilityName(r.destinationfacilitycode)}?`):''}${t.tripstatus==='ARRIVED'&&warehouse&&destination?btn('Đối chiếu nhận chuyến','receiptConfirm',`TRIP:${id}`,'primary')+btn('Chốt kiểm đếm','closeReceivingSession',`TRIP:${id}`):''}</div></div>`)}</div><div class="section">${panel('Kiện trong chuyến',t.parcels.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th class="cell-code">Mã kiện</th><th class="cell-code">Vận đơn</th><th class="cell-status">Trạng thái xếp/dỡ</th><th class="cell-date">Thời điểm</th><th class="cell-actions">Thao tác</th></tr></thead><tbody>${t.parcels.map(tp=>{const p=parcelOf(tp.parcelcode);return `<tr><td class="cell-code" data-label="Mã kiện">${copy(tp.parcelcode)}</td><td class="cell-code" data-label="Vận đơn">${p?link('shipments',p.shipmentcode):'?'}</td><td class="cell-status" data-label="Trạng thái xếp/dỡ">${tag(tp.parceltripstatus)}</td><td class="cell-date" data-label="Thời điểm">${esc(date(tp.unloadingtime||tp.loadingtime))}</td><td class="cell-actions" data-label="Thao tác">${t.tripstatus==='READY'&&tp.parceltripstatus==='ASSIGNED'&&warehouse&&origin&&!blockingIncident(state,tp.parcelcode)?runBtn('Xác nhận xếp','tripLoad',{tripcode:id,parcelcode:tp.parcelcode},'small',`Xác nhận đã xếp kiện ${tp.parcelcode} lên chuyến ${id}?`):''}${['PLANNED','READY'].includes(t.tripstatus)&&tp.parceltripstatus==='ASSIGNED'&&dispatch?btn('Bỏ kiện','removeTripParcel',`${id}:${tp.parcelcode}`,'small danger'):''}${t.tripstatus==='READY'&&tp.parceltripstatus==='LOADED'&&warehouse&&origin?btn('Dỡ kiện','tripUnload',`${id}:${tp.parcelcode}`,'small'):''}${t.tripstatus==='ARRIVED'&&tp.parceltripstatus==='LOADED'&&warehouse&&destination?btn('Đối chiếu','receiptConfirm',`${id}:${tp.parcelcode}`,'small primary'):''}</td></tr>`}).join('')}</tbody></table></div>`:empty('Chưa gán kiện','Điều phối cần gán kiện trước khi chốt danh sách.'),'')}</div>`;
+    return head('Chi tiết chuyến','Chốt danh sách → xếp thực tế → xuất chuyến → đến → đối chiếu nhận.',actions)+`<div class="detail-header"><h2 class="mono">${esc(id)}</h2>${tag(t.tripstatus)}</div><div class="section cols-2">${panel('Tuyến và phương tiện',infoGrid([['Tuyến',esc(t.routecode)],['Kho đi',esc(facilityName(r.sourcefacilitycode))],['Kho đến',esc(facilityName(r.destinationfacilitycode))],['Phương tiện',esc(t.vehiclecode)],['Dự kiến đi',esc(date(t.scheduleddeparture))],['Dự kiến đến',esc(date(t.scheduledarrival))],['Thực tế đi',esc(date(t.actualdeparture))],['Thực tế đến',esc(date(t.actualarrival))],['Khối lượng / tải trọng',`${esc(weight.toFixed(2))} / ${esc(vehicle?.payloadcapacity??'—')} kg`],['Thể tích / sức chứa',`${esc(volume.toFixed(3))} / ${esc(vehicle?.volumecapacity??'—')} m³${estimated ? ` (ước tính ${estimated} kiện chưa đo)` : ''}`]]))}${panel('Điều hành chuyến',`<div class="stack"><div class="hint">Chỉ kho đến xác nhận nhận thực tế mới cập nhật trạng thái kiện tại kho đích. Sai lệch phải được ghi qua phiếu đối chiếu.</div><div class="inline-actions">${t.tripstatus==='READY'&&dispatch?runBtn('Xác nhận xuất kho','tripDepart',{tripcode:id},'primary',`Xuất chuyến ${id} với ${active.length} kiện đã xếp?`):''}${t.tripstatus==='DEPARTED'&&(user.role==='DISPATCH'||warehouse)&&destination?runBtn('Xác nhận chuyến đến','tripArrive',{tripcode:id},'primary',`Xác nhận chuyến ${id} đã đến ${facilityName(r.destinationfacilitycode)}?`):''}${t.tripstatus==='ARRIVED'&&warehouse&&destination?btn('Đối chiếu nhận chuyến','receiptConfirm',`TRIP:${id}`,'primary')+btn('Chốt kiểm đếm','closeReceivingSession',`TRIP:${id}`):''}</div></div>`)}</div><div class="section">${panel('Kiện trong chuyến',t.parcels.length?`<div class="table-wrap"><table class="data-table"><thead><tr><th class="cell-code">Mã kiện</th><th class="cell-code">Vận đơn</th><th class="cell-status">Trạng thái xếp/dỡ</th><th class="cell-date">Thời điểm</th><th class="cell-actions">Thao tác</th></tr></thead><tbody>${t.parcels.map(tp=>{const p=parcelOf(tp.parcelcode);return `<tr><td class="cell-code" data-label="Mã kiện">${copy(tp.parcelcode)}</td><td class="cell-code" data-label="Vận đơn">${p?link('shipments',p.shipmentcode):'?'}</td><td class="cell-status" data-label="Trạng thái xếp/dỡ">${tag(tp.parceltripstatus)}</td><td class="cell-date" data-label="Thời điểm">${esc(date(tp.unloadingtime||tp.loadingtime))}</td><td class="cell-actions" data-label="Thao tác">${t.tripstatus==='READY'&&tp.parceltripstatus==='ASSIGNED'&&warehouse&&origin&&!blockingIncident(state,tp.parcelcode)?runBtn('Xác nhận xếp','tripLoad',{tripcode:id,parcelcode:tp.parcelcode},'small',`Xác nhận đã xếp kiện ${tp.parcelcode} lên chuyến ${id}?`):''}${['PLANNED','READY'].includes(t.tripstatus)&&tp.parceltripstatus==='ASSIGNED'&&dispatch?btn('Bỏ kiện','removeTripParcel',`${id}:${tp.parcelcode}`,'small danger'):''}${t.tripstatus==='READY'&&tp.parceltripstatus==='LOADED'&&warehouse&&origin?btn('Dỡ kiện','tripUnload',`${id}:${tp.parcelcode}`,'small'):''}${t.tripstatus==='ARRIVED'&&tp.parceltripstatus==='LOADED'&&warehouse&&destination?btn('Đối chiếu','receiptConfirm',`${id}:${tp.parcelcode}`,'small primary'):''}</td></tr>`}).join('')}</tbody></table></div>`:empty('Chưa gán kiện','Điều phối cần gán kiện trước khi chốt danh sách.'),'')}</div>`;
   }
   return head('Chuyến vận tải','Theo dõi tuyến, phương tiện, kiện được xếp và xác nhận xuất/đến.',user.role==='DISPATCH'?btn('Tạo chuyến','createTrip','','primary'):'')+table(rows,[{key:'tripcode',title:'Mã chuyến',render:t=>link('trips',t.tripcode)},{key:'routecode',title:'Tuyến',render:t=>esc(t.routecode)},{key:'vehiclecode',title:'Xe',render:t=>esc(t.vehiclecode)},{key:'scheduleddeparture',title:'Dự kiến đi',render:t=>esc(date(t.scheduleddeparture))},{key:'count',title:'Số kiện',render:t=>String(t.parcels.filter(p=>p.parceltripstatus!=='REMOVED').length)},{key:'tripstatus',title:'Trạng thái',render:t=>tag(t.tripstatus)}],{status:t=>t.tripstatus,search:t=>`${t.tripcode} ${t.routecode} ${t.vehiclecode}`,dateValue:t=>t.scheduleddeparture});
 }
@@ -481,8 +490,8 @@ function modalSpec(type,id) {
         : 'Hồ sơ Shop chưa đủ thông tin. Nhờ quản trị viên cập nhật tên liên hệ, điện thoại và địa chỉ lấy hàng.';
       fields=`<div class="field full"><div class="hint"><strong>Người gửi từ hồ sơ Shop</strong><br>${profile}</div></div>`
         +field('receivername','Tên người nhận','',{required:true,placeholder:'Họ và tên'})
-        +field('receiverphone','Số điện thoại người nhận','',{type:'tel',required:true,placeholder:'10 chữ số, bắt đầu bằng 0'})
-        +field('receiveraddress','Địa chỉ giao hàng','',{required:true,full:true,placeholder:'Số nhà, đường, quận/huyện, tỉnh/thành'})
+        +field('receiverphone','Số điện thoại người nhận','',{type:'tel',required:true,placeholder:'Di động hoặc máy bàn'})
+        +field('receiveraddress','Địa chỉ giao hàng','',{required:true,full:true,placeholder:'Số nhà, đường, phường/xã, tỉnh/thành'})
         +field('parceldescription','Hàng hóa','',{required:true,full:true,placeholder:'Ví dụ 2 chiếc áo'})
         +field('weight','Khối lượng (kg)','',{type:'number',min:0.01,step:'0.01',required:true,placeholder:'0.5'})
         +field('codamount','Thu hộ COD (₫)','',{type:'number',min:0,step:1,required:true,placeholder:'Nhập 0 nếu không thu hộ'})
@@ -570,13 +579,16 @@ function refreshQuote(element) {
   const version=++quoteVersion;
   clearTimeout(quoteTimer);
   const form=new FormData(element);
+  delete element.dataset.quoteid;
   const body={receiveraddress:form.get('receiveraddress'),weight:form.get('weight')};
   if(Object.values(body).some(v=>!v)){output.textContent='Nhập địa chỉ và khối lượng để tạm tính cước. Shop trả phí, kho sẽ đo kích thước.';return;}
   output.textContent='Đang tính cước…';
   quoteTimer=setTimeout(async()=>{
     try {
       const q=await apiRequest('/shipments/quote',{method:'POST',body});
-      if(version===quoteVersion) output.textContent=`Shop trả cước tạm tính ${money(q.fee)} · ${q.billablekg} kg tính cước · Hạn giao ${q.hours} giờ từ lúc tạo. Kho sẽ cập nhật cước theo số đo thực tế.`;
+      if(version!==quoteVersion || !element.isConnected) return;
+      element.dataset.quoteid=q.quoteid;
+      output.textContent=`Shop trả cước tạm tính ${money(q.fee)} · ${q.billablekg} kg tính cước · Hạn giao ${q.hours} giờ từ lúc tạo. Báo giá có hiệu lực 15 phút. Kho sẽ cập nhật cước theo số đo thực tế.`;
     } catch(error) { if(version===quoteVersion) output.textContent=error.message; }
   },300);
 }
@@ -791,14 +803,24 @@ async function execute(action,payload){
     if (!endpoint) throw new Error(`Thao tác ${action} chưa có API lưu vào cơ sở dữ liệu.`);
     const [method, path, body] = endpoint(payload);
     const finance=/^\/(cash-handovers|settlements)(\/|$)/.test(path);
-    const idempotencyKey = action==='createShipment' ? shipmentKey(dialog.querySelector('#modal-form'),body) : undefined;
-    const result = finance ? await financialRequest(user.usercode,path,body) : await apiRequest(path, { method, body, idempotencyKey });
+    let result;
+    if (action === 'createShipment') {
+      const form = dialog.querySelector('#modal-form');
+      body.quoteid = form.dataset.quoteid;
+      try {
+        result = await submitShipment([user.usercode,user.shops[0]],body,apiRequest);
+      } catch (error) {
+        if (error.status === 409 || !body.quoteid) refreshQuote(form);
+        throw error;
+      }
+    } else result = finance ? await financialRequest(user.usercode,path,body) : await apiRequest(path, { method, body });
     mutationCompleted=true;
     await loadWorkspace();
     if (dialog.open) dialog.close();
     const detail = ({ createShipment: ['shipments', 'shipmentcode'], createPickup: ['pickups', 'pickuptaskcode'], createTrip: ['trips', 'tripcode'], assignDelivery: ['deliveries', 'deliverytaskcode'], createReturn: ['returns', 'returnrequestcode'], createIncident: ['incidents', 'incidentcode'], createCash: ['cash', 'cashhandovercode'], createSettlement: ['settlements', 'settlementcode'] })[action];
     if (detail && result?.[detail[1]]) { location.hash = `#${detail[0]}/${result[detail[1]]}`; ui.query=''; ui.status=''; ui.from=''; ui.pageNo=1; }
     else render();
+    if (result?.recovered) return toast('Đã tìm thấy vận đơn ' + result.shipmentcode + ' của lần gửi trước. Các chỉnh sửa sau đó chưa được lưu.');
     toast(result?.payout ? 'Giao dịch mô phỏng · '+({PENDING:'Chờ xác minh',FAILED:'Thất bại',SUCCEEDED:'Thành công'})[result.payout.status] : 'Đã lưu vào cơ sở dữ liệu.',result?.payout?.status==='FAILED');
   } catch(error) {
     if (error.status === 401) { clearAuthToken(); user = null; accountUsers = []; if (dialog.open) dialog.close(); location.hash = '#login'; render(); return; }

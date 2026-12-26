@@ -96,6 +96,22 @@ try {
   await page.waitForFunction(() => document.querySelector('[name=codamount]').value === '420000');
   assert.equal(await page.locator('[name=receiverphone]').inputValue(), '0987654321');
   assert.equal(calls, 1, 'explicit edits should stay local');
+  // Manual input that arrives after dispatch outranks the delayed correction.
+  const pause = Promise.withResolvers();
+  await page.route('**/api/ai/shipment-draft', route => pause.resolve(route), {times:1});
+  await page.locator('.pet-launcher').click();
+  await send('Đổi thu hộ thành 390k');
+  const request = await pause.promise;
+  const correction = await request.fetch();
+  await page.locator('[name=codamount]').fill('430000');
+  await request.fulfill({response:correction});
+  await page.waitForFunction(() => !document.querySelector('#modal-form button[type=submit]').disabled);
+  assert.equal(await page.locator('[name=codamount]').inputValue(),'430000');
+  await page.locator('[name=receivername]').fill('Sửa tay');
+  await page.locator('.pet-launcher').click();
+  await send('Tạo đơn mới');
+  await page.waitForFunction(() => [...document.querySelectorAll('#modal-form [name]')].every(n => !n.value));
+  await page.keyboard.press('Escape');
   assert.equal(await shipmentCount(), initialCount);
   await page.locator('#modal [data-close]').first().click();
   await page.locator('body > .shipment-pet').waitFor();
@@ -165,11 +181,27 @@ try {
   await page.locator('[name=codamount]').fill('420000');
   await screenshot('ai-form');
   await page.locator('.pet-launcher').click();
-  await send(sample);
-  await page.locator('.pet-chat').waitFor({state:'hidden'});
-  assert.equal(await page.locator('[name=codamount]').inputValue(), '420000');
+  await send('Đổi thu hộ thành 410k');
+  await page.waitForFunction(() => document.querySelector('[name=codamount]').value === '410000');
+  await page.locator('[name=codamount]').fill('420000');
   assert.equal(await shipmentCount(), initialCount);
   await page.locator('[data-quote]').filter({ hasText: 'Shop trả cước tạm tính' }).waitFor();
+  // Commit on the server, drop the response, reload and try again with a changed COD.
+  await page.route('**/api/shipments', async route => {
+    const saved = await route.fetch();
+    assert.equal(saved.status(),201);
+    await route.abort('failed');
+  }, {times:1});
+  await page.locator('#modal-form button[type=submit]').click();
+  await page.locator('#modal-error').filter({hasText:'Không kết nối'}).waitFor();
+  assert.equal(await shipmentCount(),initialCount+1);
+  await page.reload();
+  await page.locator('.pet-launcher').click();
+  await send(sample);
+  await page.locator('#modal[open]').waitFor();
+  await page.locator('.pet-chat').waitFor({state:'hidden'});
+  await page.locator('[name=codamount]').fill('440000');
+  await page.locator('[data-quote]').filter({hasText:'Shop trả cước tạm tính'}).waitFor();
   await page.locator('#modal-form button[type=submit]').click();
   await page.waitForURL(/#shipments\//);
   const code = decodeURIComponent(new URL(page.url()).hash.split('/')[1]);
@@ -264,7 +296,7 @@ try {
   assert.equal(shipment.actualshippingfee, 24000);
   assert.deepEqual(errors, []);
   console.log(
-    'PASS: six fields, multi-turn chat, draft isolation, manual COD, confirmation/reload, quota, manual fallback, mobile, roles, warehouse measurements and repricing. No Google calls.',
+    'PASS: six fields, multi-turn chat, draft isolation, manual COD, fresh order, lost response/reload, quota, manual fallback, mobile, roles, warehouse measurements and repricing. No Google calls.',
   );
 } finally {
   await browser?.close();

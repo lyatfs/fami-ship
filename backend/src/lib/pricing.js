@@ -35,10 +35,10 @@ export function quote(sender, receiver, parcels, policy = defaultPolicy()) {
   return { zone, billablekg, fee, hours };
 }
 
-export async function priceShipment(client, code, { initial = false, edit = false } = {}) {
+export async function priceShipment(client, code, { initial = false, edit = false, quotedPolicy } = {}) {
   const s = (await client.query('SELECT * FROM shipments WHERE shipmentcode=$1 FOR UPDATE', [code])).rows[0];
   if (!initial && !s.pricingpolicy) return; // historical shipment
-  const policy = s.pricingpolicy ?? defaultPolicy();
+  const policy = s.pricingpolicy ?? quotedPolicy ?? defaultPolicy();
   const { rows } = await client.query('SELECT * FROM parcels WHERE shipmentcode=$1', [code]);
   const { fee, hours, billablekg } = quote(s.pickupprovincecode, s.deliveryprovincecode, rows, policy);
   await client.query(`UPDATE shipments SET pricingpolicy=$2, billablekg=$3, servicetype='STANDARD',

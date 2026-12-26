@@ -337,10 +337,10 @@
     },
     "expected": {
       "status": "DRAFT",
-      "fields": {},
-      "absent": [
-        "weight"
-      ]
+      "fields": {
+        "weight": 0.51
+      },
+      "absent": []
     },
     "reason": "Chỉ điền giá trị có căn cứ."
   },
@@ -352,10 +352,10 @@
     },
     "expected": {
       "status": "DRAFT",
-      "fields": {},
-      "absent": [
-        "weight"
-      ]
+      "fields": {
+        "weight": 0.01
+      },
+      "absent": []
     },
     "reason": "Chỉ điền giá trị có căn cứ."
   },

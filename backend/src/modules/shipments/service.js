@@ -1,4 +1,6 @@
-import { priceShipment, quote } from '../../lib/pricing.js';
+import { randomUUID } from 'node:crypto';
+import { COD_MAX, nationalPhone } from '../../lib/shipment-input.js';
+import { defaultPolicy, priceShipment, quote } from '../../lib/pricing.js';
 import { requireRole, canView } from '../../lib/access.js';
 import { conflict, invalid, notFound } from '../../lib/errors.js';
 import { nextCode, vnStamp } from '../../lib/codes.js';
@@ -10,7 +12,6 @@ import { activeAreas, addressArea, checkArea, deliveryArea } from './areas.js';
 const REQUIRED = ['sendername', 'senderphone', 'senderaddress', 'senderprovincecode', 'senderdistrictcode',
   'receivername', 'receiverphone', 'receiveraddress', 'receiverprovincecode', 'receiverdistrictcode',
   'pickupaddress', 'deliveryaddress', 'parceldescription'];
-const PHONE = /^0\d{9}$/;
 const VN_DAY = col => `(${col} AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
 
 const PARCELS_JSON = `coalesce((SELECT json_agg(json_build_object('parcelcode', p2.parcelcode, 'parcelstatus', p2.parcelstatus,
@@ -60,8 +61,7 @@ async function lockOwnShipment(client, user, code) {
   return rows[0];
 }
 
-// Keep the full, declared-size payload for existing integrations. The six-field
-// Shop form always takes its sender and pickup area from the authenticated Shop.
+// The compact form has six fields. Sender and area still come from the Shop.
 const hasDeclaredSize = p => ['length', 'width', 'height'].some(key => p?.[key] != null);
 
 async function shopForm(db, user, body) {
@@ -71,10 +71,10 @@ async function shopForm(db, user, body) {
   const sendername = text(shop.contactname);
   const senderphone = text(shop.contactphone);
   const pickupaddress = text(shop.defaultpickupaddress);
-  if (!sendername || !PHONE.test(senderphone) || !pickupaddress)
-    throw invalid('Hồ sơ Shop cần có người liên hệ, số điện thoại 10 chữ số và địa chỉ lấy hàng. Hãy nhờ quản trị viên cập nhật.');
+  if (!sendername || !nationalPhone(senderphone) || !pickupaddress)
+    throw invalid('Hồ sơ Shop cần có người liên hệ, số điện thoại hợp lệ và địa chỉ lấy hàng. Hãy nhờ quản trị viên cập nhật.');
   const pickup = addressArea(pickupaddress, await activeAreas(db, 'PICKUP'));
-  if (!pickup) throw invalid('Cần cập nhật quận/huyện và tỉnh/thành thuộc vùng lấy hàng trong hồ sơ Shop.');
+  if (!pickup) throw invalid('Cần cập nhật địa chỉ trong vùng lấy hàng ở hồ sơ Shop.');
   const delivery = await deliveryArea(db, body.receiveraddress);
   return {
     sendername, senderphone, senderaddress: pickupaddress, pickupaddress,
@@ -89,8 +89,33 @@ async function shopForm(db, user, body) {
 
 export async function estimateShipment(db, user, body) {
   requireRole(user, ['SHOP']);
+  await requireActiveShop(db, user);
   const p = hasDeclaredSize(body) ? body : await shopForm(db, user, body);
-  return quote(p.senderprovincecode, p.receiverprovincecode, [declaredParcel(p)]);
+  const policy = defaultPolicy();
+  const result = quote(p.senderprovincecode, p.receiverprovincecode, [declaredParcel(p)], policy);
+  const quoteid = randomUUID();
+  await db.query('DELETE FROM shop_form_quotes WHERE expiresat<=now()');
+  const { rows: [row] } = await db.query(`INSERT INTO shop_form_quotes(quoteid,usercode,shopcode,inputs,policy,expiresat)
+    VALUES($1,$2,$3,$4,$5,now()+interval '15 minutes') RETURNING expiresat`,
+    [quoteid, user.usercode, user.shops[0], quoteInputs(p), policy]);
+  return { ...result, quoteid, expiresat: row.expiresat };
+}
+
+function quoteInputs(p) {
+  return { from: text(p.senderprovincecode), to: text(p.receiverprovincecode),
+    payer: p.shippingfeepayer ?? 'SHOP', weight: Number(p.weight),
+    size: ['length','width','height'].map(k => p[k] == null ? null : Number(p[k])) };
+}
+
+async function redeemQuote(client, user, id, p) {
+  if (typeof id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))
+    throw invalid('Hãy xem báo giá trước khi xác nhận.');
+  // The DELETE rolls back with the shipment on failure. Only one creation can use the quote.
+  const { rows: [row] } = await client.query(`DELETE FROM shop_form_quotes WHERE quoteid=$1
+    AND usercode=$2 AND shopcode=$3 AND inputs=$4::jsonb AND expiresat>clock_timestamp() RETURNING policy`,
+  [id,user.usercode,user.shops[0],quoteInputs(p)]);
+  if (!row) throw conflict('Báo giá đã hết hạn, đã dùng hoặc thông tin tính cước đã đổi. Vui lòng xem lại cước.');
+  return row.policy;
 }
 
 function declaredParcel({ weight, length, width, height }) {
@@ -127,15 +152,20 @@ export async function createShipment({ client, user, body }) {
   requireRole(user, ['SHOP']);
   const shopcode = user.shops[0];
   const declared = hasDeclaredSize(body);
-  const p = declared ? body : await shopForm(client, user, body);
+  if (!declared && (body.shippingfeepayer && body.shippingfeepayer !== 'SHOP' || Number(body.declaredvalue ?? 0) !== 0))
+    throw invalid('Biểu mẫu Shop chưa hỗ trợ khai giá hoặc chuyển cước cho người nhận.');
+  const p = declared ? {...body} : await shopForm(client, user, body);
   for (const field of REQUIRED) {
     if (!declared && field.endsWith('districtcode')) continue;
     if (typeof p[field] !== 'string' || !text(p[field])) throw invalid(`Vui lòng nhập ${field}.`);
   }
-  for (const field of ['senderphone', 'receiverphone']) if (!PHONE.test(String(p[field]))) throw invalid(`${field} phải có 10 chữ số và bắt đầu bằng 0.`);
+  for (const field of ['senderphone','receiverphone']) {
+    p[field] = nationalPhone(p[field]);
+    if (!p[field]) throw invalid('Số điện thoại không hợp lệ.');
+  }
   formNumber(p.weight, 'weight', 0.01, 99999999.99, /^\d+(?:\.\d{1,2})?$/);
   const dimensions = ['length', 'width', 'height'].map(field => declared ? formNumber(p[field], field, 1, 99999999) : null);
-  const codamount = formNumber(p.codamount, 'COD', 0, Number.MAX_SAFE_INTEGER);
+  const codamount = formNumber(p.codamount, 'COD', 0, COD_MAX);
   const declaredvalue = formNumber(p.declaredvalue, 'Giá trị khai báo', 0, Number.MAX_SAFE_INTEGER);
   if (p.shippingfeepayer !== undefined && !['SHOP', 'RECEIVER'].includes(p.shippingfeepayer)) throw invalid('Bên trả phí không hợp lệ.');
   const senderprovince = text(p.senderprovincecode);
@@ -146,7 +176,8 @@ export async function createShipment({ client, user, body }) {
   if (externalordercode && (await client.query('SELECT 1 FROM shipments WHERE shopcode = $1 AND externalordercode = $2', [shopcode, externalordercode])).rowCount)
     throw conflict('Mã đơn ngoài đã tồn tại trong Shop này.');
 
-  quote(senderprovince, receiverprovince, [declaredParcel(p)]);
+  const quotedPolicy = body.quoteid === undefined ? undefined : await redeemQuote(client,user,body.quoteid,p);
+  quote(senderprovince, receiverprovince, [declaredParcel(p)], quotedPolicy);
   const stamp = vnStamp();
   const shipmentcode = await nextCode(client, 'shipments', 'shipmentcode', `VD${stamp}`);
   const parcelcode = await nextCode(client, 'parcels', 'parcelcode', `K${stamp}`);
@@ -159,7 +190,7 @@ export async function createShipment({ client, user, body }) {
     text(p.receiverdistrictcode), text(p.pickupaddress), text(p.deliveryaddress), p.shippingfeepayer === 'RECEIVER' ? 'RECEIVER' : 'SHOP', codamount, declaredvalue]);
   await client.query(`INSERT INTO parcels (parcelcode, shipmentcode, parceldescription, weight, length, width, height, parcelcondition, parcelstatus)
     VALUES ($1,$2,$3,$4,$5,$6,$7,'NORMAL','CREATED')`, [parcelcode, shipmentcode, text(p.parceldescription), Number(p.weight), ...dimensions]);
-  await priceShipment(client, shipmentcode, { initial: true });
+  await priceShipment(client, shipmentcode, { initial: true, quotedPolicy });
   await track(client, { shipmentcode, parcelcode, newstatus: 'CREATED', usercode: user.usercode, note: 'Đã tạo vận đơn' });
   return { status: 201, entity: shipmentcode, ...await createdShipment(client, user, shipmentcode) };
 }
@@ -177,7 +208,8 @@ export async function editShipment({ client, user, params, body: p }) {
   for (const field of ['receivername', 'receiverphone', 'receiveraddress', 'receiverprovincecode', 'deliveryaddress'])
     if (!text(p[field])) throw invalid(`Vui lòng nhập ${field}.`);
   if (!singleAddress && !text(p.receiverdistrictcode)) throw invalid('Vui lòng nhập receiverdistrictcode.');
-  if (!PHONE.test(String(p.receiverphone))) throw invalid('Số điện thoại người nhận không hợp lệ.');
+  p.receiverphone = nationalPhone(p.receiverphone);
+  if (!p.receiverphone) throw invalid('Số điện thoại người nhận không hợp lệ.');
   await client.query(`UPDATE shipments SET receivername=$2, receiverphone=$3, receiveraddress=$4, deliveryaddress=$5,
     receiverprovincecode=$6, receiverdistrictcode=$7, deliveryprovincecode=$6, deliverydistrictcode=$7 WHERE shipmentcode=$1`,
   [shipment.shipmentcode, text(p.receivername), text(p.receiverphone), text(p.receiveraddress), text(p.deliveryaddress),

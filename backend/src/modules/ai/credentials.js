@@ -27,32 +27,46 @@ export function decryptKey(value,usercode,secret) {
     return Buffer.concat([decipher.update(Buffer.from(body,'base64')),decipher.final()]).toString('utf8');
   } catch {throw credentialError();}
 }
-export const detectProvider = key => key.startsWith('sk-') ? 'openai' : 'gemini';
-export const fingerprint = key => detectProvider(key)+':key:'+createHash('sha256').update(key).digest('hex');
+export const fingerprint = (key, provider) => provider+':key:'+createHash('sha256').update(key).digest('hex');
+
+export function validKey(provider, key) {
+  return provider === 'openai' ? /^sk-(?!ant-)[A-Za-z0-9_-]+$/.test(key)
+    : provider === 'gemini' && /^AIza[A-Za-z0-9_-]+$/.test(key);
+}
+
 export async function keyMetadata(usercode) {
   try {
-    const row=(await query('SELECT lastfour,updatedat,keyfingerprint FROM ai_user_credentials WHERE usercode=$1',[usercode])).rows[0];
-    return {provider:row?.keyfingerprint?.split(':')[0] ?? null,configured:!!row,lastFour:row?.lastfour ?? null,updatedAt:row?.updatedat ?? null};
+    const row=(await query('SELECT lastfour,updatedat,provider FROM ai_user_credentials WHERE usercode=$1',[usercode])).rows[0];
+    return {provider:row?.provider ?? null,configured:!!row?.provider,lastFour:row?.lastfour ?? null,updatedAt:row?.updatedat ?? null};
   } catch {throw credentialError();}
 }
-export async function saveKey(usercode,apiKey,secret) {
-  const encrypted=encryptKey(apiKey,usercode,secret),scope=fingerprint(apiKey);
+export async function saveKey(usercode,apiKey,secret,provider,keyVersion=1) {
+  const encrypted=encryptKey(apiKey,usercode,secret),scope=fingerprint(apiKey,provider);
   try {
     await withTx(async db=>{
       await db.query('INSERT INTO ai_quota(provider) VALUES($1) ON CONFLICT DO NOTHING',[scope]);
-      await db.query(`INSERT INTO ai_user_credentials(usercode,encryptedkey,keyfingerprint,lastfour) VALUES($1,$2,$3,$4)
-        ON CONFLICT(usercode) DO UPDATE SET encryptedkey=EXCLUDED.encryptedkey,keyfingerprint=EXCLUDED.keyfingerprint,lastfour=EXCLUDED.lastfour,updatedat=now()`,[usercode,encrypted,scope,apiKey.slice(-4)]);
+      await db.query(`INSERT INTO ai_user_credentials(usercode,encryptedkey,keyfingerprint,lastfour,provider,keyversion) VALUES($1,$2,$3,$4,$5,$6)
+        ON CONFLICT(usercode) DO UPDATE SET provider=EXCLUDED.provider,keyversion=EXCLUDED.keyversion,encryptedkey=EXCLUDED.encryptedkey,keyfingerprint=EXCLUDED.keyfingerprint,lastfour=EXCLUDED.lastfour,updatedat=now()`,[usercode,encrypted,scope,apiKey.slice(-4),provider,keyVersion]);
     });
     return keyMetadata(usercode);
   } catch {throw credentialError();}
 }
-export async function loadKey(usercode,secret) {
+export async function loadKey(usercode,secret,version=1,oldKeys='') {
   let row;
-  try {row=(await query('SELECT encryptedkey,keyfingerprint FROM ai_user_credentials WHERE usercode=$1',[usercode])).rows[0];}
+  try {row=(await query('SELECT encryptedkey,keyfingerprint,provider,keyversion FROM ai_user_credentials WHERE usercode=$1',[usercode])).rows[0];}
   catch {throw credentialError();}
-  if(!row)throw credentialError('AI_KEY_REQUIRED');
-  const apiKey=decryptKey(row.encryptedkey,usercode,secret);
-  return {apiKey,provider:detectProvider(apiKey),scope:row.keyfingerprint};
+  if (!row?.provider) throw credentialError('AI_KEY_REQUIRED');
+  const previous = new Map(oldKeys.split(',').map(pair => pair.trim().split(':')));
+  const source = row.keyversion === version ? secret : previous.get(String(row.keyversion));
+  const apiKey = decryptKey(row.encryptedkey,usercode,source);
+  if (!validKey(row.provider,apiKey)) throw credentialError('AI_KEY_REQUIRED');
+  if (fingerprint(apiKey,row.provider) !== row.keyfingerprint) throw credentialError();
+  if (row.keyversion < version) {
+    const encrypted = encryptKey(apiKey,usercode,secret);
+    await query('UPDATE ai_user_credentials SET encryptedkey=$1,keyversion=$2 WHERE usercode=$3 AND encryptedkey=$4',
+      [encrypted,version,usercode,row.encryptedkey]);
+  }
+  return {apiKey,provider:row.provider,scope:row.keyfingerprint};
 }
 export async function deleteKey(usercode) {
   try {await query('DELETE FROM ai_user_credentials WHERE usercode=$1',[usercode]);}

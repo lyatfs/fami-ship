@@ -16,6 +16,7 @@ export function errorHandler(err, req, res, next) {
   let message = 'Lỗi hệ thống.';
   if (err instanceof AppError) [status, message] = [err.status, err.message];
   else if (err?.type === 'entity.parse.failed') [status, message] = [422, 'Dữ liệu gửi lên không phải JSON hợp lệ.'];
+  else if (err?.type === 'entity.too.large') [status, message] = [413, 'Dữ liệu gửi lên quá lớn.'];
   else if (err?.name === 'ZodError') [status, message] = [422, err.issues?.[0]?.message || 'Dữ liệu không hợp lệ.'];
   else if (err?.code && PG_STATUS[err.code]) [status, message] = PG_STATUS[err.code];
   if (status === 500) console.error(`[${traceId}]`, err);

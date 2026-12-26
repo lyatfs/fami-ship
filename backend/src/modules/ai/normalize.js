@@ -15,11 +15,11 @@ function wholeFragment(text, fragment) {
     && !/^(?:\w|[.,]\d|\s+(?:k|nghin|ngan|trieu|tr|ty|lan)\b)/.test(after);
 }
 
-function weight(fragment) {
-  const match = fold(fragment).match(/^(?:nang )?(\d+)(?:[.,](\d{1,3}))?\s*(kg|g)$/);
-  if (!match || (match[3] === 'g' && match[2])) return;
-  const grams = match[3] === 'g' ? Number(match[1]) : Number(match[1]) * 1000 + Number((match[2] || '').padEnd(3, '0'));
-  if (grams > 0 && grams <= 99999999990 && grams % 10 === 0) return grams / 1000;
+export function weight(fragment) {
+  const match = fold(fragment).match(/^(?:nang )?(\d+)(?:[.,](\d{1,3}))?\s*(kg|g|gam|ky|can)$/);
+  if (!match || (['g','gam'].includes(match[3]) && match[2])) return;
+  const grams = ['g','gam'].includes(match[3]) ? Number(match[1]) : Number(match[1]) * 1000 + Number((match[2] || '').padEnd(3, '0'));
+  if (grams > 0 && grams <= 99999999990) return Math.ceil(grams / 10) / 100;
 }
 
 function dimensions(fragment) {
@@ -48,9 +48,10 @@ function fullAddress(raw, message) {
 export function normalize(input, { maskedText, phoneMap }) {
   const result = Extraction.safeParse(input);
   if (!result.success) throw new Error('AI_INVALID_OUTPUT');
+  maskedText = maskedText.normalize('NFC');
   const raw = result.data;
   for (const key of parts) {
-    const value = raw[key];
+    const value = raw[key] = raw[key]?.normalize('NFC') ?? null;
     if (key === 'phoneRef' && value !== null && !phoneMap.has(value)) throw new Error('INVALID_PHONE_REF');
     if (value !== null && (!value.trim() || !maskedText.includes(value) || (key !== 'phoneRef' && value.includes('[TEL_'))))
       throw new Error('UNSUPPORTED_FRAGMENT');
@@ -91,16 +92,19 @@ export function normalize(input, { maskedText, phoneMap }) {
     && !/\b(?:phi|ship|cuoc|khong thu|ko thu|k thu)\b/.test(text);
   const cod = allowShort ? money('cod ' + short[2], 'cod') : explicit;
   if (cod !== undefined && (allowShort || wholeFragment(text, raw.codText)) && !changed && !/\b(?:moi|2 lan)\b/.test(text) && labels.length === 1) fields.codamount = cod;
+  else if (labels.length && /\b(?:thu(?: ho)?|cod)\s*[:=]?\s*[1-9]\d{0,3}(?=\s*(?:$|[,;.!?](?!\d)))/.test(text))
+    warn('codamount','AMBIGUOUS','Bạn muốn thu bao nhiêu đồng? Ghi rõ đơn vị, ví dụ 450 đ hoặc 450k.');
+  else if (labels.length) warn('codamount','AMBIGUOUS','Chưa xác định được số tiền thu hộ. Ghi rõ số tiền và đơn vị.');
   else warn('codamount', 'COD_UNKNOWN', 'Xác nhận số tiền COD bằng đồng hoặc nhập 0 nếu không thu hộ.');
   if (raw.declaredText || raw.ambiguous.includes('declaredText') || /\b(khai gia|gia tri khai bao)\b/.test(text)) {
     const declared = money(raw.declaredText, 'declared');
     if (declared !== undefined && wholeFragment(text, raw.declaredText) && !changed && text.match(/\b(khai gia|gia tri khai bao)\b/g)?.length === 1) fields.declaredvalue = declared;
     else warn('declaredvalue', 'AMBIGUOUS', 'Xác nhận giá trị khai báo.');
   }
-  if (raw.feePayerText || raw.ambiguous.includes('feePayerText')) {
+  if (raw.feePayerText || raw.ambiguous.includes('feePayerText') || /\b(?:tra|chiu) (?:phi|ship|cuoc)\b/.test(text)) {
     const payer = fold(raw.feePayerText || '');
-    const both = /nguoi nhan (tra|chiu) phi/.test(text) && /shop (tra|chiu) phi/.test(text);
-    if (!both && !changed && /^(nguoi nhan|shop) (tra|chiu) phi(?: van chuyen)?$/.test(payer)) {
+    const both = (text.match(/\b(?:nguoi nhan|shop) (?:tra|chiu) (?:phi|ship|cuoc)\b/g) ?? []).length !== 1;
+    if (!both && !changed && wholeFragment(text, raw.feePayerText) && /^(nguoi nhan|shop) (tra|chiu) (?:phi|ship|cuoc)(?: van chuyen)?$/.test(payer)) {
       fields.shippingfeepayer = payer.startsWith('shop') ? 'SHOP' : 'RECEIVER';
     } else warn('shippingfeepayer', 'AMBIGUOUS', 'Chọn bên trả phí vận chuyển.');
   }
@@ -109,9 +113,9 @@ export function normalize(input, { maskedText, phoneMap }) {
     if (kg && !revised && wholeFragment(text, raw.weightText) && !/\bmoi\b/.test(text) && text.match(/\d\s*k?g\b/g)?.length === 1) fields.weight = kg;
     else warn('weight', 'INVALID_UNIT', 'Nhập tổng khối lượng theo bước 0,01 kg.');
   }
-  if (raw.dimensionsText || raw.ambiguous.includes('dimensionsText')) {
+  if (raw.dimensionsText || raw.ambiguous.includes('dimensionsText') || /\d\s*[x×]\s*\d+\s*[x×]/.test(text)) {
     const size = dimensions(raw.dimensionsText || '');
-    const count = (text.match(/d\s*[×x]\s*r\s*[×x]\s*c|dai\s*\d/g) || []).length;
+    const count = (text.match(/\d\s*[×x]\s*\d+\s*[×x]|dai\s*\d/g) || []).length;
     if (size && !revised && count === 1 && wholeFragment(text, raw.dimensionsText)) Object.assign(fields, size);
     else for (const field of ['length', 'width', 'height']) warn(field, 'INVALID_UNIT', 'Kiểm tra kích thước theo cm.');
   }

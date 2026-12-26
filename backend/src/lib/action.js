@@ -3,6 +3,19 @@ import { withTx } from '../db.js';
 import { audit } from './audit.js';
 import { invalid, conflict } from './errors.js';
 
+// Sort object keys recursively. Array order is part of the request.
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object')
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
+  return value;
+}
+const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+export async function lockOperation(client, usercode, operation, key) {
+  await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`idem|${usercode}|${operation}|${key}`]);
+}
+
 // Wraps one perform()-style operation: a single transaction, an audit row, and the { data, message } envelope.
 // handler({ client, user, body, params, query }) → { data, message, status?, entity?, detail? }
 // With { idempotent: true } an optional Idempotency-Key header is claimed inside the same transaction:
@@ -13,16 +26,17 @@ export function action(name, handler, { idempotent = false, authorize, storedRes
     if (key !== undefined && (!key.trim() || key.length > 128)) throw invalid('Idempotency-Key không hợp lệ (1–128 ký tự).');
     const result = await withTx(async client => {
       if (key !== undefined) {
-        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`idem|${req.user.usercode}|${name}|${key}`]);
+        await lockOperation(client, req.user.usercode, name, key);
       }
       if (authorize) await authorize(client, req.user);
       let requesthash;
       if (key !== undefined) {
-        requesthash = createHash('sha256').update(JSON.stringify({ params: req.params, body: req.body ?? {} })).digest('hex');
+        const original = { params: req.params, body: req.body ?? {} };
+        requesthash = digest(canonical(original));
         const { rows } = await client.query('SELECT requesthash, status, response FROM idempotency_keys WHERE usercode = $1 AND operation = $2 AND key = $3',
           [req.user.usercode, name, key]);
         if (rows[0]) {
-          if (rows[0].requesthash !== requesthash) throw conflict('Mã yêu cầu đã dùng với dữ liệu khác.');
+          if (rows[0].requesthash !== requesthash && rows[0].requesthash !== digest(original)) throw conflict('Mã yêu cầu đã dùng với dữ liệu khác.');
           if (replay) return { status: rows[0].status, body: await replay(client, req.user, rows[0].response) };
           return { replay: rows[0] };
         }

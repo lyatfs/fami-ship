@@ -33,9 +33,9 @@ test('T03–T06: explicit COD, zero, declared value, fee and ambiguous amounts',
   }
 });
 
-test('T07–T08: only whole weight fragments in steps of 10g and ordered cm', async () => {
+test('T07–T08: round whole weight fragments up to 10g and ordered cm', async () => {
   for (const [weightText, expected] of [['1,25 kg', 1.25], ['500g', 0.5], ['1.5kg', 1.5],
-    ['505g', undefined], ['500', undefined], ['5g', undefined]]) {
+    ['505g', 0.51], ['500', undefined], ['5g', 0.01], ['1255g', 1.26]]) {
     assert.equal((await read(weightText, { weightText })).fields.weight, expected);
   }
   for (const text of ['-500g', '1500g', '2 áo mỗi áo 500g', '1,500g']) {

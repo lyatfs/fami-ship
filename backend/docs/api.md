@@ -10,7 +10,8 @@ Xem [hướng dẫn cước, KPI, phân trang và thanh toán mô phỏng](opera
 - **Thành công:** `{ "data": ..., "message": "..." }`. Danh sách: `{ "data": [...], "page", "pageSize", "total" }`.
 - **Lỗi:** `{ "error": { "code", "message", "traceId" } }`. `401` chưa đăng nhập/phiên hết hiệu lực · `403` sai vai trò hoặc không có quyền phân hệ · `404` không tồn tại hoặc ngoài phạm vi · `409` sai trạng thái/trùng · `422` dữ liệu không hợp lệ.
 - **Danh sách** nhận `page` (≥1), `pageSize` (1–100, mặc định 20), `q`, `status`, và tùy endpoint `from`, `to` (YYYY-MM-DD giờ VN), `shopcode`, `facilitycode`.
-- **Chống gửi trùng:** header `Idempotency-Key` (tùy chọn) trên các endpoint ghi chú "idem".
+- **Chống gửi trùng.** Mọi lần xác nhận trên web gửi `Idempotency-Key`. API tạo vận đơn bắt buộc có khóa nếu gửi `quoteid`. Các tích hợp cũ chưa gửi báo giá vẫn gọi được, nhưng gửi thiếu khóa có thể tạo trùng.
+- **Giới hạn đầu vào.** JSON quá 1 MB trả 413. Mỗi tiến trình đếm riêng số lần thất bại trong một phút. Đăng nhập giới hạn 30 lần/IP và 10 lần/tên đăng nhập. Tra cứu công khai giới hạn 60 lần/IP và 20 lần/mã. Khi vượt ngưỡng, API trả 429 kèm `Retry-After`. Đổi ngưỡng qua `LOGIN_IP_RPM`, `LOGIN_ACCOUNT_RPM`, `TRACKING_IP_RPM` và `TRACKING_CODE_RPM`. Khi chạy nhiều tiến trình hoặc qua proxy, kiểm tra IP mà API thực nhận và đặt thêm giới hạn tập trung.
 - **Phân hệ** (cột "Trang") là khóa của `PAGE_ACCESS`; quản trị có thể tắt theo vai trò.
 
 ## Xác thực
@@ -37,7 +38,7 @@ Xem [hướng dẫn cước, KPI, phân trang và thanh toán mô phỏng](opera
 
 Đăng nhập tài khoản Shop, mở Chopper và nhập mô tả đơn. Chopper tự mở biểu mẫu khi đọc được thông tin, điền các ô và hỏi tiếp phần còn thiếu. Bạn cũng có thể chọn **Tạo vận đơn** để nhập tay. Đóng biểu mẫu sẽ xóa bản nháp và đoạn chat. Chỉ nút **Xác nhận tạo vận đơn** mới lưu đơn. Tài khoản Quản lý không có quyền tạo đơn.
 
-`GET /ai/status` yêu cầu đăng nhập, trả về `data.eligible`, `available`, `manualEntryAllowed`, `code` và `retryAt` (thời gian ISO hoặc `null`). Trường `provider` cho biết `fake` hoặc `gemini` nếu có. API đọc cấu hình và hạn mức đã lưu, không gọi Gemini hay xác minh khóa với Google. Khi AI tắt hoặc hết hạn mức, Shop đủ quyền vẫn có thể nhập tay.
+`GET /ai/status` yêu cầu đăng nhập, trả về `data.eligible`, `available`, `manualEntryAllowed`, `code` và `retryAt` (thời gian ISO hoặc `null`). Trường `provider` cho biết `fake`, `openai` hoặc `gemini` nếu có. API đọc cấu hình và hạn mức đã lưu, không gọi Gemini hay xác minh khóa với Google. Khi AI tắt hoặc hết hạn mức, Shop đủ quyền vẫn có thể nhập tay.
 
 `GET /workspace` giữ nguyên dữ liệu nghiệp vụ và phân trang. `data.features.aiShipment` cho biết trợ lý có sẵn cho Shop hiện tại hay không. `data.features.aiShipmentDemo` bật nhãn mô phỏng khi dùng bộ đọc giả. Chỉ Shop đang hoạt động và có quyền `shipments` mới dùng được.
 
@@ -45,7 +46,7 @@ Xem [hướng dẫn cước, KPI, phân trang và thanh toán mô phỏng](opera
 
 Đọc `data.question` để hỏi lại và `data.nextField` để biết ô còn thiếu. Khi đủ thông tin, cả hai bằng `null`. Câu trả lời "0" hoặc "không thu hộ" xác nhận đơn không thu COD. Khi Chopper hỏi riêng số tiền, "1tr2" được hiểu là 1.200.000 đồng. Giá hàng không tự chuyển thành COD. Trong chế độ mô phỏng, có thể dùng câu mẫu hoặc ngăn cách các thông tin bằng dấu phẩy. Câu trả lời chỉ tồn tại trong phiên biểu mẫu hiện tại.
 
-API vẫn chấp nhận yêu cầu cũ chỉ có `{ "text": "..." }` với kết quả trích xuất như sau.
+Thiếu `context` tương đương `context: {}`. API vẫn chấp nhận yêu cầu cũ chỉ có `{ "text": "..." }` với kết quả trích xuất như sau.
 
 ```json
 {
@@ -58,7 +59,9 @@ API vẫn chấp nhận yêu cầu cũ chỉ có `{ "text": "..." }` với kết
 }
 ```
 
-- Chỉ gán các ô chưa sửa có mặt trong `fields`. Tiền tính bằng đồng, cân nặng bằng kg, kích thước bằng cm. Mã và số điện thoại là chuỗi. `districtChoices` nếu có nằm cạnh `fields`, gồm tối đa ba mục `{ code, name }` để người dùng chọn.
+- Phản hồi `reset: true` mở đơn mới, xóa sáu ô và dấu sửa tay của lượt trước. `explicit` liệt kê những ô được yêu cầu sửa rõ ràng. Nếu người dùng sửa tay trong lúc chờ, giữ giá trị vừa nhập.
+- Truyền lại `turn` dưới dạng `context: { fields, ...turn }`. Khi có `issues[].blocking`, yêu cầu sửa ô hoặc trả lời “giữ nguyên”. `review: true` chỉ nhắc kiểm tra, chưa tạo vận đơn. `NOT_APPLIED` liệt kê thông tin chưa được ghi. `history` tối đa 12 tin, mỗi tin 1.000 ký tự, không dùng làm ngữ cảnh và trả cảnh báo `HISTORY_IGNORED`.
+- Chỉ điền giá trị hợp lệ có trong `fields`. Tiền tính bằng đồng, cân nặng bằng kg, kích thước bằng cm. Mã và số điện thoại là chuỗi. `districtChoices` nếu có nằm cạnh `fields`, gồm tối đa ba mục `{ code, name }` để người dùng chọn.
 - `SPLIT_REQUIRED` và `UNSUPPORTED` trả `fields: {}`. Hiện thông báo trong `issues` rồi cho nhập lại hoặc nhập tay. Không tự gửi lại khi hủy hoặc lỗi.
 - 401, 403, 404 và 409 lần lượt chỉ mất phiên, thiếu quyền, thiếu liên kết và shop ngừng hoạt động. 422 báo câu sai. 429 có `Retry-After` theo giây. 502 báo kết quả không hợp lệ, 503 báo tắt AI, hết hạn mức hoặc dịch vụ gián đoạn, 504 báo quá thời gian. Mọi trường hợp vẫn có thể mở form thủ công theo quyền hiện hành.
 
@@ -84,7 +87,7 @@ Chạy `npm ci` và `npm run db:migrate` trên DB phát triển. Đặt `AI_SHIP
 Sau khi cập nhật cơ sở dữ liệu bằng `npm run db:migrate`, có thể bật chế độ [khóa riêng](ai/KHOA_RIENG_VA_CHAY_LOCAL.md) bằng `npm run ai:setup` và khởi động lại backend. Chế độ này yêu cầu Shop đang hoạt động, có quyền tạo vận đơn.
 
 - `GET /ai/status` trả thêm `keyMode: "user"` và `credential` gồm `configured`, `lastFour`, `updatedAt`. Thiếu khóa sẽ trả mã `AI_KEY_REQUIRED`.
-- `PUT /ai/credential` nhận `{"apiKey":"..."}` và lưu khóa đã mã hóa cho người đăng nhập. Phản hồi chỉ chứa thông tin trạng thái khóa. Lưu khóa không gọi Gemini.
+- `PUT /ai/credential` nhận `{"provider":"gemini","apiKey":"..."}` hoặc `{"provider":"openai","apiKey":"..."}` và lưu khóa đã mã hóa cho người đăng nhập. Phản hồi chỉ chứa thông tin trạng thái khóa. Lưu khóa không gọi Gemini.
 - `DELETE /ai/credential` xóa khóa của người đăng nhập, giữ trạng thái hạn mức. Nếu thiếu khóa, API tạo bản nháp trả 422 và không chuyển sang khóa máy chủ.
 
 ### Bật Gemini bằng khóa chung trên máy chạy backend
@@ -103,17 +106,20 @@ Thiếu khóa sẽ tắt trợ lý. Chỉ dùng `AI_PROVIDER=fake` khi muốn ch
 
 Đăng nhập Shop, mở Chopper, kiểm tra trạng thái và gửi một câu mẫu để xác nhận có bản nháp. Không cần lưu vận đơn. Chỉ dùng dữ liệu hư cấu khi thử vì tên và địa chỉ vẫn có thể gửi đến nhà cung cấp sau khi che số điện thoại. Những người [dùng chung backend](../../README.md#dùng-backend-fami-ship-của-nhóm) không cần sao chép khóa về máy.
 
-Các tiến trình API dùng chung PostgreSQL xử lý tối đa một lượt Gemini cho mỗi khóa cá nhân hoặc cho khóa chung tại một thời điểm. Khi bận, API trả 429. Migration `013_ai_quota.sql` lưu trạng thái này qua lần khởi động lại. Lỗi 429 thông thường tạm dừng 60 giây. Nếu Gemini xác nhận hạn mức theo ngày, hệ thống cho phép thử lại sau nửa đêm theo giờ Los Angeles. Header `Retry-After` tính bằng giây. Tải lại trang để cập nhật trạng thái trợ lý.
+**Hạn mức và cấu hình.** Áp dụng cả `016_ai_leases.sql` và `016b_chopper_fixes.sql` bằng `npm run db:migrate` trong thư mục backend. Các tiến trình chia sẻ hạn mức PostgreSQL. `AI_MAX_CONCURRENCY=1` giữ một lượt gọi đồng thời cho mỗi nhà cung cấp dùng khóa chung hoặc mỗi khóa cá nhân. Có thể tăng sau khi kiểm tra hạn mức. Lời gọi từ xa không giữ giao dịch. Chỗ bị bỏ dở tự hết hạn sau thời gian chờ cộng 15 giây.
 
-Hết số dư (402) hoặc thông báo khóa rõ ràng không kèm thời hạn sẽ khóa trợ lý tới khi người vận hành xác nhận đã có lại hạn mức. Với khóa máy chủ, khi đó mới chạy `UPDATE ai_quota SET reason=NULL, blockedat=NULL, retryat=NULL WHERE provider='gemini'`. Không tự nạp tiền hoặc đổi khóa.
+- Mặc định mỗi người có thể gửi 60 tin/phút (`AI_HTTP_RPM`). Chỉ lượt gọi mô hình mới tính vào `AI_USER_RPM` và `AI_SHOP_RPM` trong PostgreSQL. Các lượt xử lý cục bộ không trừ hai hạn mức này.
+- Ưu tiên `Retry-After` khi có. Nếu thiếu, 429 thông thường chờ 60 giây, hạn mức ngày Gemini chờ tới nửa đêm tại Los Angeles. Khi hết tín dụng, chờ 15 phút rồi cho một lượt kiểm tra. Có thể bật `AI_FALLBACK_ON_5XX=true` để thử quy tắc cục bộ khi quá hạn hoặc gặp lỗi máy chủ của nhà cung cấp. Mặc định tắt.
+- OpenAI dùng `gpt-6-luna` nếu chưa đặt `OPENAI_MODEL`. Cấu hình đang đặt tường minh sẽ được giữ nguyên. Xem [lịch hỗ trợ của OpenAI](https://developers.openai.com/api/docs/deprecations).
+- Khi đổi khóa mã hóa, tăng `AI_KEY_VERSION`, đặt khóa mới ở `AI_KEY_ENCRYPTION_KEY` và cung cấp khóa giải mã cũ ở `AI_PREVIOUS_KEYS` theo dạng `phiên_bản:hex`, phân cách bằng dấu phẩy. Khóa cá nhân được mã hóa lại khi đọc. Chỉ bỏ khóa cũ sau khi kiểm tra không còn dòng phụ thuộc vào phiên bản đó. Không ghi các giá trị bí mật vào Git.
 
 Các tài liệu bàn giao trong `docs/ai/` ghi lại kết quả bộ trích xuất độc lập của Sáng trước khi tích hợp. Cấu hình `AI_QUOTA_STATE_PATH` chỉ dành cho chạy bộ trích xuất độc lập trên một máy. API dùng bảng `ai_quota` và không cần tệp trạng thái.
 
 ### Xác nhận và gửi lại
 
-Trong biểu mẫu, mở lại Chopper và nhập “Sửa địa chỉ thành 12 Phố Huế, Hà Nội” hoặc “Đổi thu hộ thành 420k”. Các ô đã sửa tay được giữ nguyên. Khi AI đang xử lý, nút xác nhận tạm khóa. Nếu mất phản hồi sau khi bấm **Xác nhận tạo vận đơn**, bấm lại trên cùng biểu mẫu và giữ nguyên nội dung để dùng lại khóa chống trùng. Đóng biểu mẫu hoặc tải lại trang sẽ mất khóa này. Khi đó hãy kiểm tra danh sách vận đơn trước khi tạo lại.
-
-Chỉ gọi `POST /shipments` sau khi Shop xác nhận sáu thông tin. Ví dụ một đơn không thu hộ
+1. Gọi `POST /shipments/quote` với `receiveraddress`, `weight`. Hiển thị số tiền, hạn giao và lưu `quoteid` cho lần xác nhận. Báo giá thuộc người dùng và Shop hiện tại, có hiệu lực 15 phút. Nếu thông tin tính cước thay đổi, lấy báo giá mới. Hết hạn hoặc đã dùng thì nhận 409.
+2. Khi Shop bấm xác nhận, gửi `quoteid` cùng sáu trường và `Idempotency-Key`. Web lưu riêng mã yêu cầu chưa rõ kết quả trong trình duyệt. Nếu bị gián đoạn, web hỏi `GET /shipments/attempts/:key` trước khi gửi tiếp. Nếu đã tạo đơn, mở đơn cũ và thông báo các sửa đổi sau đó chưa được lưu. Khi chưa có kết quả, dùng lại đúng khóa để tránh chạy đua với yêu cầu trước.
+3. Ví dụ dưới đây là phần dữ liệu của đơn không thu hộ. Web bổ sung mã báo giá do máy chủ trả về.
 
 ```json
 {
@@ -126,13 +132,13 @@ Chỉ gọi `POST /shipments` sau khi Shop xác nhận sáu thông tin. Ví dụ
 }
 ```
 
-Backend lấy tên liên hệ, số điện thoại và địa chỉ lấy mặc định từ hồ sơ Shop đang đăng nhập. Tỉnh và quận được đối chiếu với các vùng phục vụ đang hoạt động. Nếu vùng bao phủ toàn tỉnh, không cần mã quận. Thiếu hồ sơ hoặc không xác định được vùng sẽ trả 422. Shop trả phí, giá trị khai báo mặc định bằng 0. Các tích hợp cũ gửi đầy đủ thông tin và cả ba kích thước vẫn được hỗ trợ.
+Backend lấy tên liên hệ, số điện thoại và địa chỉ lấy mặc định từ hồ sơ Shop đang đăng nhập. Địa chỉ phải có chi tiết giao hàng và thuộc vùng đang hoạt động. Có thể ánh xạ tên phường/xã đầy đủ vào mã vùng cũ bằng bảng `service_area_wards`. `validfrom` gồm ngày bắt đầu, `validuntil` không gồm ngày kết thúc, tính theo giờ Việt Nam. Tên trùng nhiều vùng phải được làm rõ. Không tự động thay đổi vùng tính cước. Nếu vùng bao phủ toàn tỉnh, không cần mã quận. Thiếu hồ sơ hoặc không xác định được vùng sẽ trả 422. Shop trả phí, giá trị khai báo mặc định bằng 0. Các tích hợp cũ gửi đầy đủ thông tin và cả ba kích thước vẫn được hỗ trợ.
 
-Tạo `Idempotency-Key` mới cho lần xác nhận đầu, nên dùng UUID. Khi mất phản hồi, gửi lại cùng khóa và bản sao JSON giữ nguyên kiểu và thứ tự khóa. Không gửi khóa thì không có bảo đảm chống trùng. Hiện khóa có hiệu lực khi bản ghi còn trong DB, chưa có lịch dọn.
+Tạo `Idempotency-Key` mới cho lần xác nhận đầu, nên dùng UUID. Khi mất phản hồi, gửi lại cùng khóa, cùng dữ liệu và kiểu giá trị. Từ bản vá này, thứ tự thuộc tính không làm đổi mã băm. Giữ thứ tự cũ khi phát lại khóa lưu từ trước bản vá. Không gửi khóa thì không có bảo đảm chống trùng. Hiện khóa có hiệu lực khi bản ghi còn trong DB, chưa có lịch dọn.
 
 Cùng người, khóa và dữ liệu trả 201 với chi tiết hiện tại sau khi kiểm lại quyền và shop. Đổi nội dung trả 409. Đổi phạm vi shop có thể trả 404. Chỉ mã vận đơn được lưu trong phản hồi chống trùng. Mã đơn ngoài phải duy nhất trong shop nếu có.
 
-Khi lưu, nhập đủ cả hai cặp mã tỉnh và khu vực. Hệ thống kiểm vùng lấy và giao đang hoạt động. Nếu chỉ có dữ liệu cấp tỉnh, nhập tay mã khu vực đã kiểm tra. COD và khai giá phải có giá trị nguyên không âm, kể cả 0. Khối lượng tối thiểu 0,01 kg theo bước 0,01. Kích thước là số nguyên dương theo cm.
+Với tích hợp cũ có kích thước, nhập đủ cả hai cặp mã tỉnh và khu vực. Hệ thống kiểm vùng lấy và giao đang hoạt động. Nếu chỉ có dữ liệu cấp tỉnh, nhập tay mã khu vực đã kiểm tra. COD và khai giá phải có giá trị nguyên không âm, kể cả 0. Trần COD tạm dùng là 99.999.999 đ. Điện thoại nhận số di động và máy bàn Việt Nam. Chat làm tròn khối lượng lên bậc 10 g trước khi hiển thị để xác nhận. Khối lượng tối thiểu 0,01 kg theo bước 0,01. Kích thước là số nguyên dương theo cm.
 
 Chạy `npm test` trong backend với `TEST_DATABASE_URL` trỏ tới DB riêng có tên kết thúc bằng `_test` và khác tên DB chính. Bộ test xóa lược đồ public của DB kiểm thử.
 

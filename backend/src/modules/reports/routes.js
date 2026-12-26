@@ -1,3 +1,5 @@
+import { publicLimits } from '../../middleware/public-limits.js';
+import { config } from '../../config.js';
 import { Router } from 'express';
 import { query } from '../../db.js';
 import { securedRouter, requirePage } from '../../middleware/auth.js';
@@ -28,6 +30,6 @@ reportRoutes.get('/reports/summary', requirePage('reports'), async (req, res) =>
 
 export const publicRoutes = Router();
 
-publicRoutes.post('/public/tracking', async (req, res) => {
+publicRoutes.post('/public/tracking', ...publicLimits('code', config.publicLimits.trackingIp, config.publicLimits.trackingCode), async (req, res) => {
   res.json({ data: await publicTracking(db, req.body?.code, req.body?.receiverphone) });
 });

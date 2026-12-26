@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { draftValues, shipmentKey } from '../dist/shipment-draft.js';
+import { draftValues, submitShipment } from '../dist/shipment-draft.js';
 
 const draft = { version: 1, status: 'DRAFT', fields: {
   receivername: 'An', receiverprovincecode: 'HN', receiverdistrictcode: 'BD',
@@ -26,10 +26,24 @@ test('Split, unsupported and unknown draft versions do not modify the form', () 
   }
 });
 
-test('Confirmation retries keep their key only for the same form and unchanged content', () => {
-  const form = {};
-  const key = shipmentKey(form, draft.fields);
-  assert.equal(shipmentKey(form, { ...draft.fields }), key);
-  assert.notEqual(shipmentKey({}, draft.fields), key);
-  assert.notEqual(shipmentKey(form, { ...draft.fields, codamount: 420000 }), key);
+test('after a lost response even a changed COD recovers the earlier shipment without a second POST', async () => {
+  const memory = new Map();
+  const storage = {getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
+  let key;
+  const actor=['U001','SHOP001'];
+  const body={quoteid:'q',receivername:'private',codamount:450000};
+  await assert.rejects(submitShipment(actor,body,async (path,options)=>{
+    key=options.idempotencyKey;
+    throw Error('connection lost');
+  },storage),/connection lost/);
+  assert.ok(key);
+  assert.ok(!JSON.stringify([...memory]).includes('private'));
+  const result=await submitShipment(actor,{...body,codamount:420000},async path=>{
+    assert.equal(path,'/shipments/attempts/'+key);
+    return {status:'CREATED',shipmentcode:'VD123'};
+  },storage);
+  assert.equal(result.shipmentcode,'VD123');
+  assert.equal(result.recovered,true);
+  assert.equal(memory.size,0);
+
 });

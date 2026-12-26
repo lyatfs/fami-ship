@@ -46,6 +46,11 @@ test('trip lifecycle moves a parcel to its destination warehouse', async () => {
   await pool.query("UPDATE vehicles SET volumecapacity=0.01 WHERE vehiclecode='XE003'");
   const overflow = await dispatch.post(`/api/trips/${code}/parcels`).send({parcelcode}).expect(409);
   assert.match(overflow.body.error.message,/sức chứa/);
+  // At 3 kg a parcel without dimensions still consumes an estimated 0.015 m³.
+  await pool.query('UPDATE parcels SET length=NULL,width=NULL,height=NULL,weight=3 WHERE parcelcode=$1',[parcelcode]);
+  const estimated = await dispatch.post(`/api/trips/${code}/parcels`).send({parcelcode}).expect(409);
+  assert.match(estimated.body.error.message,/sức chứa/);
+  await pool.query('UPDATE parcels SET length=50,width=20,height=20,weight=1 WHERE parcelcode=$1',[parcelcode]);
   await pool.query("UPDATE vehicles SET volumecapacity=$1 WHERE vehiclecode='XE003'",[vehicle.volumecapacity]);
   const added = await dispatch.post(`/api/trips/${code}/parcels`).send({ parcelcode });
   assert.equal(added.status, 200);

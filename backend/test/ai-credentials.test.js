@@ -4,14 +4,14 @@ import {api,login,resetDb} from './helpers.js';
 import {pool} from '../src/db.js';
 import {decryptKey,fingerprint} from '../src/modules/ai/credentials.js';
 import { parts } from '../src/modules/ai/schema.js';
-const secret='1'.repeat(64),keyA='test-key-account-a-1234567890',keyB='test-key-account-b-0987654321';
+const secret='1'.repeat(64),keyA='AIza-test-key-account-a-1234567890',keyB='AIza-test-key-account-b-0987654321';
 const settings={enabled:true,provider:'gemini',keyMode:'user',encryptionKey:secret,userRpm:100,shopRpm:100};
 const seen=[];
 const reader=async(text,signal,key)=>{seen.push(key);return {status:'DRAFT',fields:{receivername:'An'},issues:[]};};
 const app=()=>api({ai:{...settings,readShipment:reader}});
 let an,moc,admin;
 const auth=(request,token=an)=>request.set('Authorization','Bearer '+token);
-const save=(client,key,token=an)=>auth(client.put('/api/ai/credential'),token).send({apiKey:key});
+const save=(client,key,token=an)=>auth(client.put('/api/ai/credential'),token).send({apiKey:key,provider:key.startsWith('sk-')?'openai':'gemini'});
 const draft=(client,token=an)=>auth(client.post('/api/ai/shipment-draft'),token).send({text:'Gửi An'});
 before(async()=>{await resetDb();an=await login('shop.an');moc=await login('shop.moc');admin=await login('quantri');});
 after(()=>pool.end());
@@ -42,13 +42,13 @@ test('quota isolates keys, shares identical keys and survives delete/resave',asy
  await save(app(),keyA).expect(200);await draft(app()).expect(429);
  await save(app(),keyA,moc).expect(200);await draft(app(),moc).expect(429);
  await save(app(),keyB,moc).expect(200);await draft(app(),moc).expect(200);
- assert.equal((await pool.query('SELECT reason FROM ai_quota WHERE provider=$1',[fingerprint(keyA)])).rows[0].reason,'AI_RATE_LIMITED');
+ assert.equal((await pool.query('SELECT reason FROM ai_quota WHERE provider=$1',[fingerprint(keyA,'gemini')])).rows[0].reason,'AI_RATE_LIMITED');
 });
 test('missing encryption config and provider rejection do not reveal secrets',async()=>{
  const broken=api({ai:{...settings,encryptionKey:'',readShipment:reader}});
  const saveError=await save(broken,keyB).expect(503);assert.ok(!JSON.stringify(saveError.body).includes(keyB));
  const rejected=api({ai:{...settings,readShipment:async()=>{throw Object.assign(new Error('provider echoed '+keyB),{status:403});}}});
- const response=await draft(rejected,moc).expect(422);assert.equal(response.body.error.code,'AI_PROVIDER_REJECTED');assert.ok(!JSON.stringify(response.body).includes(keyB));
+ const response=await draft(rejected,moc).expect(502);assert.equal(response.body.error.code,'AI_PROVIDER_REJECTED');assert.ok(!JSON.stringify(response.body).includes(keyB));
 });
 
 test('the Gemini SDK uses the signed-in Shop key and never sends the phone number', async t => {

@@ -65,12 +65,13 @@ test('edits change just one field, reject ambiguous amounts and never trigger a 
   }
   const unclear = await turn('Đổi thu hộ thành 100k hoặc 200k');
   assert.equal(unclear.nextField, 'codamount');
-  assert.equal(unclear.fields.codamount, undefined);
-  assert.equal((await turn('450k', unclear.fields)).fields.codamount, 450000);
+  assert.equal(unclear.fields.codamount, six.codamount);
+  assert.equal(unclear.issues[0].blocking,true);
+  assert.equal((await turn('450k', {fields:unclear.fields,...unclear.turn})).fields.codamount, 450000);
   assert.equal((await turn('Sửa số điện thoại thành 0912')).nextField, 'receiverphone');
-  assert.equal((await turn('Sửa cân nặng thành 505g')).nextField, 'weight');
+  assert.equal((await turn('Sửa cân nặng thành 505g')).fields.weight, 0.51);
   assert.equal((await turn('Đổi địa chỉ thành 10 đường A')).nextField, 'receiveraddress');
-  assert.equal((await turn('Xác nhận tạo vận đơn')).status, 'UNSUPPORTED');
+  assert.equal((await turn('Xác nhận tạo vận đơn')).review, true);
   assert.deepEqual((await turn('Tạo đơn mới')).fields, {});
   assert.equal(calls, 0);
   assert.equal(await count(), before);
@@ -83,7 +84,7 @@ test('six-field order uses the authenticated shop, warehouse measures and repric
   await shop.post(endpoint).send({ ...six, receiveraddress: 'Chưa rõ tỉnh' }).expect(422);
   const { body: { data: quote } } = await shop.post(endpoint+'/quote').send({ receiveraddress:six.receiveraddress, weight:six.weight }).expect(200);
   assert.equal(quote.fee, 15000);
-  const create = () => shop.post(endpoint).set('Idempotency-Key', 'quick-six').send({ ...six, sendername:'Other', shopcode:'SHOP002', actualweight:999 });
+  const create = () => shop.post(endpoint).set('Idempotency-Key', 'quick-six').send({ ...six, quoteid:quote.quoteid, sendername:'Other', shopcode:'SHOP002', actualweight:999 });
   const { body: { data: order } } = await create().expect(201);
   assert.equal((await create().expect(201)).body.data.shipmentcode, order.shipmentcode);
   assert.equal(order.sendername, 'Cửa hàng An Nhiên');

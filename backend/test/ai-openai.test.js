@@ -1,14 +1,19 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {makeOpenAIExtractor,parts} from '../src/modules/ai/extractor.js';
-import {detectProvider} from '../src/modules/ai/credentials.js';
+import {validKey} from '../src/modules/ai/credentials.js';
 import {classifyQuota} from '../src/modules/ai/quota.js';
 const raw={intent:'CREATE_ONE',...Object.fromEntries(parts.map(k=>[k,null])),ambiguous:[]};
-test('detect Gemini and OpenAI credentials',()=>{assert.equal(detectProvider('sk-proj-example'),'openai');assert.equal(detectProvider('AIza-example'),'gemini');});
+test('provider must match the selected credentials',()=>{
+ assert.ok(validKey('openai','sk-proj-example'));
+ assert.ok(validKey('gemini','AIza-example'));
+ assert.ok(!validKey('openai','sk-ant-example'));
+ assert.ok(!validKey('gemini','sk-proj-example'));
+});
 test('OpenAI uses bearer auth, structured output, no storage and parses response',async()=>{
  const extract=makeOpenAIExtractor({apiKey:'sk-test',fetchImpl:async(url,request)=>{
  assert.equal(url,'https://api.openai.com/v1/responses');assert.equal(request.headers.Authorization,'Bearer sk-test');
- const body=JSON.parse(request.body);assert.equal(body.store,false);assert.equal(body.text.format.strict,true);assert.equal(body.input,'gui An');
+ const body=JSON.parse(request.body);assert.equal(body.store,false);assert.equal(body.model,'gpt-6-luna');assert.equal(body.text.format.strict,true);assert.equal(body.input,'gui An');
  return {ok:true,json:async()=>({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(raw)}]}]})};
  }});assert.deepEqual(await extract('gui An'),raw);
 });

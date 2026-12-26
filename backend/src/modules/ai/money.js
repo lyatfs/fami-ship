@@ -1,3 +1,4 @@
+import { COD_MAX } from '../../lib/shipment-input.js';
 // Deterministic conversion after Gemini identifies the original labelled fragment.
 // Never infer COD from an unlabelled price.
 const fold=value=>value.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/g,'d').trim().replace(/\s+/g,' ');
@@ -6,7 +7,7 @@ export function parseVietnameseAmount(input) {
   let amount;
   const million=text.match(/^(\d+)(?:[.,](\d{1,3}))?\s*(?:trieu|tr)(?:\s*(\d{1,3})(?:\s*(k|nghin|ngan))?)?$/);
   if(million){
-    if(million[2]&&million[3])return;
+    if(million[2]?.length===3 || (million[2]&&million[3]))return;
     const fraction=million[2]||(!million[4]?million[3]:null);
     amount=Number(million[1])*1000000+(million[4]?Number(million[3])*1000:Number((fraction||'').padEnd(6,'0')));
   }else{
@@ -17,10 +18,10 @@ export function parseVietnameseAmount(input) {
     else if(/^\d{1,3}(?:\.\d{3})+$/.test(text)||/^\d{1,3}(?:,\d{3})+$/.test(text))amount=Number(text.replace(/[.,]/g,''));
     else if(/^\d+$/.test(text)){
       amount=Number(text);
-      if(amount>0&&amount<1000&&!/(?:vnd|dong|d)$/.test(fold(input)))return;
     }
   }
-  if(Number.isSafeInteger(amount)&&amount>=0&&amount<=99999999)return amount;
+  if (amount > 0 && amount < 10000 && /^[\d.,]+$/.test(fold(input))) return;
+  if(Number.isSafeInteger(amount)&&amount>=0&&amount<=COD_MAX)return amount;
 }
 export function parseLabelledMoney(fragment,label) {
   if(!fragment)return;

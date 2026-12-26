@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, rename, unlink, open, access } from 'node:fs/promises'
+import { mkdir, readFile, writeFile, rename, unlink, open, access, stat } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 const messages = {
   AI_QUOTA_EXHAUSTED: 'Hạn mức AI trong ngày đã hết. Hãy chờ được cấp lại hoặc nhập tay.',
@@ -25,15 +25,19 @@ export function nextPacificMidnight(now) {
   return new Date(guess).toISOString()
 }
 export { classify as classifyQuota }
-export function classify(error, now = Date.now()) {
+export function classify(error, now = Date.now(), provider = 'gemini') {
   let body = error?.error ?? error?.response?.data?.error
   if (!body) { try { const parsed = JSON.parse(error?.message); body = parsed.error ?? parsed } catch {} }
   const status = Number(error?.status ?? error?.response?.status ?? body?.code ?? error?.code)
-  if (status === 402 || error?.code === 'AI_CREDITS_EXHAUSTED') return { code: 'AI_CREDITS_EXHAUSTED', retryAt: null }
+  const hint = error?.retryAfter ?? error?.response?.headers?.get?.('retry-after') ?? error?.response?.headers?.['retry-after'];
+  const reset = /^\d+$/.test(hint) ? now + Number(hint)*1000 : Date.parse(hint);
+  const retryAt = reset > now && Number.isFinite(new Date(reset).getTime()) ? new Date(reset).toISOString() : null;
+  if (status === 402 || error?.code === 'AI_CREDITS_EXHAUSTED')
+    return { code: 'AI_CREDITS_EXHAUSTED', retryAt: retryAt ?? new Date(now + 900_000).toISOString() }
   if (status !== 429) return null
   const details = JSON.stringify(body?.details ?? error?.details ?? [])
   const daily = /(?:PerDay|requests_per_day|tokens_per_day)/i.test(details)
-  return { code: daily ? 'AI_QUOTA_EXHAUSTED' : 'AI_RATE_LIMITED', retryAt: daily ? nextPacificMidnight(now) : new Date(now + 60_000).toISOString() }
+  return { code: daily ? 'AI_QUOTA_EXHAUSTED' : 'AI_RATE_LIMITED', retryAt: retryAt ?? (daily && provider === 'gemini' ? nextPacificMidnight(now) : new Date(now + 60_000).toISOString()) }
 }
 // Single host, local persistent disk. Every worker/project caller must use the same path.
 // A crash leaves the lock in place: fail closed until an operator checks and removes it.
@@ -43,8 +47,12 @@ export function createQuotaGuard({ path, now = Date.now } = {}) {
   async function load() {
     try {
       const value = JSON.parse(await readFile(statePath, 'utf8'))
-      if (!value || typeof value !== 'object' || !Object.hasOwn(value, 'block') || Object.keys(value).some(key => !['version','block'].includes(key)) || (value.block !== null && (typeof value.block !== 'object' || Array.isArray(value.block) || !Object.hasOwn(value.block, 'retryAt') || Object.keys(value.block).some(key => !['code','retryAt'].includes(key)) || (value.block.code === 'AI_CREDITS_EXHAUSTED' && value.block.retryAt !== null))) || value.version !== 1 || (value.block && (!['AI_CREDITS_EXHAUSTED','AI_QUOTA_EXHAUSTED','AI_RATE_LIMITED'].includes(value.block.code) ||
-        (value.block.code !== 'AI_CREDITS_EXHAUSTED' && !Number.isFinite(Date.parse(value.block.retryAt)))))) throw new Error('INVALID_STATE')
+      if (!value || typeof value !== 'object' || !Object.hasOwn(value, 'block') || Object.keys(value).some(key => !['version','block'].includes(key)) || (value.block !== null && (typeof value.block !== 'object' || Array.isArray(value.block) || !Object.hasOwn(value.block, 'retryAt') || Object.keys(value.block).some(key => !['code','retryAt'].includes(key)) || (value.block.code === 'AI_CREDITS_EXHAUSTED' && value.block.retryAt !== null && !/^\d{4}-\d{2}-\d{2}T/.test(value.block.retryAt)))) || value.version !== 1 || (value.block && (!['AI_CREDITS_EXHAUSTED','AI_QUOTA_EXHAUSTED','AI_RATE_LIMITED'].includes(value.block.code) ||
+        ((value.block.code !== 'AI_CREDITS_EXHAUSTED' || value.block.retryAt !== null) && !Number.isFinite(Date.parse(value.block.retryAt)))))) throw new Error('INVALID_STATE')
+      if (value.block?.code === 'AI_CREDITS_EXHAUSTED' && value.block.retryAt === null) {
+        const { mtimeMs } = await stat(statePath)
+        value.block.retryAt = new Date(mtimeMs + 900_000).toISOString()
+      }
       return value.block && (!value.block.retryAt || Date.parse(value.block.retryAt) > now()) ? value.block : null
     } catch (error) { if (error.code === 'ENOENT') return null; throw quotaError('AI_QUOTA_STORE_UNAVAILABLE') }
   }

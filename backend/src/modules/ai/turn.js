@@ -1,12 +1,12 @@
 import {z} from 'zod';
 import {fieldsSchema} from './service.js';
 import {parseVietnameseAmount} from './money.js';
-export const contextSchema=z.strictObject({fields:fieldsSchema.extend({deliveryaddress:z.string().max(1000).optional(),receiverprovincecode:z.string().max(100).optional(),receiverdistrictcode:z.string().max(100).optional()}).default({}),pending:z.enum(['cod','price','address']).nullable().default(null),goodsPrice:z.number().int().nonnegative().max(99999999).optional()});
+export const contextSchema=z.strictObject({retryField:z.enum(['receivername','receiverphone','receiveraddress','parceldescription','weight','codamount']).optional(),fields:fieldsSchema.extend({deliveryaddress:z.string().max(1000).optional(),receiverprovincecode:z.string().max(100).optional(),receiverdistrictcode:z.string().max(100).optional()}).default({}),pending:z.enum(['cod','price','address']).nullable().default(null),goodsPrice:z.number().int().nonnegative().max(99999999).optional()});
 const fold=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/g,'d').trim();
 export function prepareTurn(text,previous){
  const context=contextSchema.parse(previous||{}),fields={...context.fields};let goodsPrice=context.goodsPrice,pending=context.pending;
- const f=fold(text);let handled=false,review=false,question=null;
- if(/^(?:luu(?: luon)?(?: di)?|xac nhan|tao don)$/.test(f)){handled=true;review=true;question='Hãy kiểm tra biểu mẫu rồi bấm xác nhận để tạo đơn.';}
+ const f=fold(text).replace(/[.!?]+$/, '');let handled=false,review=false,question=null;
+ if(/^(?:luu(?: luon| don| lai)?(?: di)?|xac nhan(?: tao (?:van )?don)?|gui di|chot don|dong y|ok|tao don)$/.test(f)){handled=true;review=true;question='Hãy kiểm tra biểu mẫu rồi bấm xác nhận để tạo đơn.';}
  else if(/^(?:gia hang|gia san pham|nhap gia|hoi gia)$/.test(f)){pending='price';handled=true;question='Giá hàng là bao nhiêu? (Không phải tiền thu hộ.)';}
  else if(/^(?:thu ho|cod|nhap cod|tien thu ho)$/.test(f)){pending='cod';handled=true;question='Cần thu hộ bao nhiêu tiền?';}
  else if(pending && parseVietnameseAmount(text)!==undefined && pending!=='address'){

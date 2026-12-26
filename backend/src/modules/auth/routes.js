@@ -1,3 +1,5 @@
+import { publicLimits } from '../../middleware/public-limits.js';
+import { config } from '../../config.js';
 import { Router } from 'express';
 import { query } from '../../db.js';
 import { authenticate, bearer } from '../../middleware/auth.js';
@@ -7,7 +9,7 @@ import { viewablePages } from '../../lib/access.js';
 
 export const authRoutes = Router();
 
-authRoutes.post('/login', async (req, res) => {
+authRoutes.post('/login', ...publicLimits('username', config.publicLimits.loginIp, config.publicLimits.loginAccount), async (req, res) => {
   res.json({ data: await login(req.body?.username, req.body?.password) });
 });
 

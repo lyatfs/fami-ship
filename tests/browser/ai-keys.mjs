@@ -13,6 +13,7 @@ try {
  const signIn=async(user)=>{await page.locator('[name=username]').fill(user);await page.locator('[name=password]').fill('demo123');await page.locator('[data-login] button[type=submit]').click();};
  await page.goto(process.env.APP_URL||'http://localhost:4173');await signIn('shop.an');await page.locator('.pet-launcher').click();
  await page.locator('#pet-api-key').waitFor({state:'visible'});assert(await page.locator('.pet-composer').isHidden());
+ await page.locator('#pet-provider').selectOption('gemini');
  await page.locator('#pet-api-key').fill('test-browser-api-key-abcd');await page.locator('.pet-key-form [type=submit]').click();
  await page.waitForFunction(()=>!document.querySelector('.pet-composer button').disabled);assert.equal(saves,1);assert.equal(await page.locator('#pet-api-key').inputValue(),'');
  const storage=await page.evaluate(()=>JSON.stringify({local:{...localStorage},session:{...sessionStorage}}));assert.ok(!storage.includes('test-browser-api-key-abcd'));

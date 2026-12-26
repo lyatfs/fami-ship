@@ -175,11 +175,13 @@ test('T14, T15, T24: access, input and disabled feature checked before provider'
 
 test('T15: user and shared shop limits with Retry-After', async () => {
   const other = await login('shop.moc');
-  const app = client({ userRpm: 1 });
+  const mock = {provider:'gemini',readShipment:async()=>({status:'DRAFT',fields:{receivername:'An'},issues:[]})};
+  const app = client({ ...mock, userRpm: 1 });
   await post(app).expect(200);
   await post(app).expect(429).expect('Retry-After', /\d+/);
   await post(app, sample, other).expect(200);
-  const shared = client({ shopRpm: 1 });
+  await pool.query('TRUNCATE ai_call_counts');
+  const shared = client({ ...mock, shopRpm: 1 });
   await post(shared).expect(200);
   try {
     await pool.query("UPDATE user_shops SET shopcode='SHOP001' WHERE usercode='U002'");
@@ -227,9 +229,9 @@ test('shared quota blocks survive a new app, overlapping calls and ordinary 429 
   await started.promise;
   await post(client(options)).expect(429);
   busy.reject(new Error('AI_QUOTA_EXHAUSTED'));
-  assert.equal(await pending, 503);
+  assert.equal(await pending, 429);
   assert.equal(await feature(client(options)), false);
-  await post(client(options)).expect(503);
+  await post(client(options)).expect(429);
   assert.equal(calls, 2);
   await pool.query("UPDATE ai_quota SET reason=NULL, blockedat=NULL, retryat=NULL WHERE provider='gemini'");
   assert.equal(await feature(app), true);
@@ -288,7 +290,7 @@ test('Gemini reader shares daily blocks across apps and preserves manual shipmen
   }
 });
 
-test('explicit SDK credit exhaustion persists until operator reset', async () => {
+test('explicit SDK credit exhaustion persists until the next probe', async () => {
   const readShipment = async () => { throw new Error(JSON.stringify({ error: { details: [{ reason: 'AI_CREDITS_EXHAUSTED' }] } })); };
   const app = client({ provider: 'gemini', readShipment });
   try {

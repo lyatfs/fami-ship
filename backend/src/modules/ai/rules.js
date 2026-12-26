@@ -13,11 +13,11 @@ export function ruleExtract(text){
  assign('codText',clauses.filter(x=>/\b(?:cod|thu ho)\b/.test(fold(x))));
  assign('declaredText',clauses.filter(x=>/\b(?:khai gia|gia tri khai bao)\b/.test(fold(x))));
  raw.weightText=capture(/\b(?:nang\s+)?\d+(?:[.,]\d+)?\s*(?:kg|g)\b/);
- raw.dimensionsText=capture(/\bd\s*[x×]\s*r\s*[x×]\s*c\s*\d+\s*[x×]\s*\d+\s*[x×]\s*\d+\s*cm\b/);
- raw.feePayerText=capture(/\b(?:nguoi nhan|shop) (?:tra|chiu) phi(?: van chuyen)?\b/);
+ raw.dimensionsText=capture(/\b(?:d\s*[x×]\s*r\s*[x×]\s*c\s*)?\d+\s*[x×]\s*\d+\s*[x×]\s*\d+\s*cm\b/);
+ raw.feePayerText=capture(/\b(?:nguoi nhan|shop) (?:tra|chiu) (?:phi|ship|cuoc)(?: van chuyen)?\b/);
  assign('addressText',clauses.filter(x=>!x.includes('[TEL_')&&!/\b(?:gui|giao|cod|thu ho|khai gia)\b/.test(fold(x))&&/^(?:o |tai |dc |dia chi |\d+\s+(?:ngo|ngach|duong|pho)\b)|\b(?:ha noi|hanoi|ktx|duong|pho|quan|phuong)\b/.test(fold(x))).map(x=>x.replace(/^(?:ở|o|tại|tai|đc|dc|địa chỉ|dia chi)\s*:?\s*/i,'')));
  assign('goodsText',clauses.filter(x=>!x.includes('[TEL_')&&!/\b(?:gui|giao|cod|thu ho|khai gia|dia chi)\b/.test(fold(x))&&/\b(?:ao|quan|sach|giay|hang|banh|tui|hop)\b/.test(fold(x))&&x!==raw.addressText));
- if(!/\b(?:gui|giao|nguoi nhan|cod|thu ho)\b/.test(flat))raw.intent='OTHER';
+ if(!/\b(?:gui|giao|nguoi nhan|cod|thu ho|khai gia|shop tra|cm)\b/.test(flat))raw.intent='OTHER';
  return raw;
 }
 const read=createShipmentReader({extract:ruleExtract});

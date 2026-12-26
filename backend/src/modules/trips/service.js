@@ -62,10 +62,11 @@ function checkLeg(trip, parcel) {
 async function checkCapacity(client, trip) {
   const { rows: [vehicle] } = await client.query('SELECT * FROM vehicles WHERE vehiclecode=$1 FOR UPDATE', [trip.vehiclecode]);
   if (vehicle.vehiclestatus !== 'AVAILABLE') throw conflict('Phương tiện chưa sẵn sàng.');
-  // A small parcel without declared or measured dimensions still counts toward payload.
+  // For an unmeasured parcel use its rounded billable kg and the shipment's cm³/kg tariff.
   const { rows: [load] } = await client.query(`SELECT sum(coalesce(p.actualweight,p.weight)) > $2 AS overweight,
-    sum(coalesce(p.actuallength,p.length)*coalesce(p.actualwidth,p.width)*coalesce(p.actualheight,p.height)) > $3::numeric*1000000 AS oversize
-    FROM trip_parcels tp JOIN parcels p USING(parcelcode) WHERE tp.tripcode=$1 AND tp.parceltripstatus <> 'REMOVED'`,
+    sum(coalesce(coalesce(p.actuallength,p.length)*coalesce(p.actualwidth,p.width)*coalesce(p.actualheight,p.height),
+        ceil(coalesce(p.actualweight,p.weight))*coalesce((s.pricingpolicy->>'divisor')::numeric,5000))) > $3::numeric*1000000 AS oversize
+    FROM trip_parcels tp JOIN parcels p USING(parcelcode) JOIN shipments s USING(shipmentcode) WHERE tp.tripcode=$1 AND tp.parceltripstatus <> 'REMOVED'`,
   [trip.tripcode, vehicle.payloadcapacity, vehicle.volumecapacity]);
   if (load.overweight) throw conflict('Vượt tải trọng phương tiện.');
   if (load.oversize) throw conflict('Vượt sức chứa phương tiện.');

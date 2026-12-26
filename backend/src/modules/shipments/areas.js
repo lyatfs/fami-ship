@@ -19,21 +19,41 @@ export function addressArea(address, areas) {
   if (provinces.size !== 1) return null;
   const [province] = provinces;
   const rows = areas.filter(row => row.provincecode === province);
-  const districts = new Set(rows.filter(row => row.districtcode &&
-    (parts.includes(fold(row.districtcode)) || (row.districtname &&
-      (' ' + normalized + ' ').includes(' ' + fold(row.districtname) + ' ')))).map(row => row.districtcode));
+  const hasPart = name => (' ' + normalized + ' ').includes(' ' + fold(name) + ' ');
+  const districts = new Set(rows.filter(row => row.districtcode && (
+    parts.includes(fold(row.districtcode)) || (row.districtname && hasPart(row.districtname)) ||
+    row.wards?.some(hasPart)
+  )).map(row => row.districtcode));
   if (districts.size > 1 || (!districts.size && !rows.some(row => !row.districtcode))) return null;
   return { province, district: [...districts][0] ?? '' };
 }
 
+export function deliveryAddress(address, areas) {
+  const area = addressArea(address, areas);
+  if (!area) return null;
+  const row = areas.find(r => r.provincecode === area.province);
+  const province = fold(row.provincename).replace(/^(?:tinh|thanh pho|tp) /, '');
+  const names = [province,fold(area.province),...(area.province==='HCM'?['ho chi minh','tphcm','tp hcm']:[])];
+  const detail = String(address).split(/[,;\n]/).map(fold).some(part => {
+    const local = part.replace(/^(?:tinh|tp|thanh pho) /,'');
+    if (!local || names.includes(local) || /^(?:phuong|xa|quan|huyen|thi tran) /.test(local)) return false;
+    if (areas.some(r => r.provincecode === area.province && r.districtname && fold(r.districtname) === local)) return false;
+    return /\d|\b(?:duong|pho|ngo|hem|thon|ap|ban|xom|to|khu|toa|chung cu|ktx)\b/.test(local);
+  });
+  return detail ? area : null;
+}
+
 export async function deliveryArea(db, address) {
-  const area = addressArea(address, await activeAreas(db, 'DELIVERY'));
-  if (!area) throw invalid('Hãy ghi rõ quận/huyện và tỉnh/thành thuộc vùng giao hàng trong địa chỉ nhận.');
+  const area = deliveryAddress(address, await activeAreas(db, 'DELIVERY'));
+  if (!area) throw invalid('Hãy ghi số nhà, đường hoặc thôn, phường/xã và tỉnh/thành trong vùng giao hàng.');
   return area;
 }
 
 export async function activeAreas(db, kind, province = null) {
-  const { rows } = await db.query(`SELECT a.provincecode, a.provincename, a.districtcode, a.districtname
+  const { rows } = await db.query(`SELECT a.provincecode, a.provincename, a.districtcode, a.districtname,
+      ARRAY(SELECT w.wardname FROM service_area_wards w WHERE w.serviceareacode=a.serviceareacode
+        AND w.validfrom <= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+        AND (w.validuntil IS NULL OR w.validuntil > (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)) AS wards
     FROM service_areas a JOIN facilities f USING (facilitycode)
     WHERE a.serviceareastatus='ACTIVE' AND f.operatingstatus='ACTIVE'
       AND a.serviceareatype IN ($1, 'BOTH') AND ($2::text IS NULL OR a.provincecode=$2)

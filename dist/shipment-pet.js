@@ -38,6 +38,8 @@ export function mountShipmentPet({ openShipment, currentForm }) {
       <section class="pet-key-settings" hidden>
         <form class="pet-key-form">
           <label for="pet-api-key">Khóa API Gemini hoặc OpenAI cá nhân</label>
+          <label for="pet-provider">Nhà cung cấp</label>
+          <select id="pet-provider" required><option value="">Chọn nhà cung cấp</option><option value="gemini">Google Gemini</option><option value="openai">OpenAI</option></select>
           <input id="pet-api-key" type="password" minlength="20" maxlength="256" autocomplete="off" required>
           <small>Khóa được mã hóa trên máy chủ và chỉ dùng cho tài khoản của bạn.</small>
           <div>
@@ -177,7 +179,7 @@ export function mountShipmentPet({ openShipment, currentForm }) {
       message(
         draft?.status === 'SPLIT_REQUIRED'
           ? 'Hãy tách thành từng đơn, mỗi đơn một người nhận và một kiện.'
-          : 'Chưa đọc được một đơn hàng rõ ràng. Hãy mô tả lại hoặc nhập tay.',
+          : draft?.issues?.[0]?.message || 'Chưa đọc được một đơn hàng rõ ràng. Hãy mô tả lại hoặc nhập tay.',
       );
       return;
     }
@@ -189,11 +191,12 @@ export function mountShipmentPet({ openShipment, currentForm }) {
     // Until the form opens, keep even a complete draft in memory for the next turn.
     pendingFields = fields;
     turn = draft.turn;
-    const fallback = draft.issues?.find(issue => issue.code === 'RULE_FALLBACK');
-    if (fallback) message(fallback.message);
+    for (const issue of draft.issues ?? [])
+      if (['RULE_FALLBACK','NOT_APPLIED'].includes(issue.code) ||
+          (['AMBIGUOUS','INVALID_UNIT'].includes(issue.code) && !issue.blocking)) message(issue.message);
     const valid = () => active && controller === request && !request.signal.aborted;
     let applied;
-    if (Object.keys(fields).length) {
+    if (Object.keys(fields).length || (draft.reset && currentForm())) {
       try {
         applied = await openShipment({ ...draft, fields }, valid);
       } catch (error) {
@@ -219,11 +222,16 @@ export function mountShipmentPet({ openShipment, currentForm }) {
     card.append(dl);
     const warning = document.createElement('p');
     warning.className = 'pet-warning';
-    const complete = !draft.question && Object.keys(fields).length === Object.keys(labels).length;
+    const complete = !draft.question && !draft.issues?.some(i => i.blocking || ['NOT_APPLIED','AMBIGUOUS','INVALID_UNIT'].includes(i.code)) &&
+      ['receivername','receiverphone','receiveraddress','parceldescription','weight','codamount'].every(k => fields[k]!=null);
     warning.textContent = draft.question || (complete
       ? 'Đã đủ 6 thông tin. Hãy kiểm tra trước khi lưu.'
       : 'Hãy bổ sung các ô còn thiếu trong biểu mẫu.');
     if (applied?.kept.length) warning.textContent += ' Đã giữ ô bạn sửa tay: ' + applied.kept.map(k => labels[k]).join(', ') + '.';
+    if (draft.reset) card.firstChild.textContent = 'Đã mở đơn mới';
+    for (const issue of draft.issues ?? []) {
+      if (issue.blocking && !warning.textContent.includes(issue.message)) warning.textContent += ' ' + issue.message;
+    }
     card.append(warning);
     const apply = document.createElement('button');
     apply.type = 'button';
@@ -299,7 +307,7 @@ export function mountShipmentPet({ openShipment, currentForm }) {
     if (!active || keyController || availability.keyMode !== 'user') return;
     const request = new AbortController();
     keyController = request;
-    const body = method === 'PUT' ? { apiKey: keyInput.value.trim() } : undefined;
+    const body = method === 'PUT' ? { provider: root.querySelector('#pet-provider').value, apiKey: keyInput.value.trim() } : undefined;
     keyInput.value = '';
     keyDelete.disabled = keySubmit.disabled = true;
     keyResult.textContent = 'Đang cập nhật…';
@@ -376,6 +384,7 @@ export function mountShipmentPet({ openShipment, currentForm }) {
     const timeout = setTimeout(() => request.abort(), 65000);
     try {
       const fields = target?.context() ?? pendingFields;
+      if (target) turn = target.turn();
       const draft = await apiRequest('/ai/shipment-draft', {
         method: 'POST',
         body: { text, context: turn ? { fields, ...turn } : fields },

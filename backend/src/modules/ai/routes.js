@@ -6,36 +6,44 @@ import { canView } from '../../lib/access.js';
 import { AppError, invalid } from '../../lib/errors.js';
 import { securedRouter, requirePage } from '../../middleware/auth.js';
 import { requireActiveShop } from '../shipments/service.js';
-import { keyMetadata, saveKey, loadKey, deleteKey } from './credentials.js';
+import { keyMetadata, saveKey, loadKey, deleteKey, validKey } from './credentials.js';
 import { createShipmentReader } from './reader.js';
 import { contextSchema, conversationDraft } from './conversation.js';
 import { contextSchema as turnSchema } from './turn.js';
 import { historySchema } from './dialogue.js';
-import { isNetworkFailure } from './fallback.js';
+import { isNetworkFailure, temporaryFailure } from './fallback.js';
 import { readWithRules } from './rules.js';
 import { buildDraft, draftError, guardedRead, quotaStatus } from './service.js';
 
 const input = z.strictObject({
   text: z.string().trim().min(1).max(1000),
-  context: z.union([contextSchema, turnSchema]).optional(),
+  context: z.union([contextSchema.extend({
+    deliveryaddress:z.string().max(1000).optional(), receiverprovincecode:z.string().max(100).optional(),
+    receiverdistrictcode:z.string().max(100).optional(),
+  }), turnSchema]).optional(),
   history: historySchema.optional(),
 });
 const db = { query };
 
-function draftLimits({ userRpm, shopRpm }) {
-  const limiter = (limit, keyGenerator) => rateLimit({
-    windowMs: 60000, limit, keyGenerator, standardHeaders: 'draft-7', legacyHeaders: false,
-    handler: (req, res, next) => next(new AppError(429, 'Đã hết lượt đọc câu trong phút này. Hãy nhập tay hoặc thử lại sau.')),
+function draftLimits({ httpRpm }) {
+  return rateLimit({
+    windowMs: 60000, limit: httpRpm, keyGenerator: req => 'user:' + req.user.usercode,
+    standardHeaders: 'draft-7', legacyHeaders: false,
+    handler: (req, res, next) => next(new AppError(429, 'Quá nhiều tin nhắn. Hãy thử lại sau.')),
   });
-  return [limiter(userRpm, req => 'user:' + req.user.usercode), limiter(shopRpm, req => 'shop:' + req.user.shops[0])];
 }
 
 export function aiRoutes(options = {}) {
   const ai = { ...config.ai, ...options };
   const router = securedRouter();
   const personal = ai.provider !== 'fake' && ai.keyMode === 'user';
-  const quotaFor = scope => ({ run: fn => guardedRead(fn, scope), status: () => quotaStatus(scope) });
-  const readShipment = ai.enabled && !personal && (ai.readShipment || createShipmentReader({ ai, quotaGuard: quotaFor(ai.provider) }));
+  const getKey = user => loadKey(user.usercode, ai.encryptionKey, ai.keyVersion, ai.oldKeys);
+  const quotaFor = (scope,user) => ({
+    run: fn => guardedRead(fn,scope,{...ai,limits:[
+      ['user:'+user.usercode,ai.userRpm], ['shop:'+user.shops[0],ai.shopRpm],
+    ]}),
+    status: () => quotaStatus(scope),
+  });
   async function ensureServerQuota() {
     if (!personal && ai.provider === 'openai')
       await query("INSERT INTO ai_quota(provider) VALUES ('openai') ON CONFLICT DO NOTHING");
@@ -56,7 +64,7 @@ export function aiRoutes(options = {}) {
       }
       info.credential = await keyMetadata(user.usercode);
       if (!info.credential.configured) return { ...info, code: 'AI_KEY_REQUIRED' };
-      const { scope, provider } = await loadKey(user.usercode, ai.encryptionKey);
+      const { scope, provider } = await getKey(user);
       return { ...info, provider, ...await quotaStatus(scope) };
     } catch (err) {
       return { ...info, code: err instanceof AppError ? err.code : 'AI_QUOTA_STORE_UNAVAILABLE' };
@@ -74,11 +82,11 @@ export function aiRoutes(options = {}) {
     if (!ai.enabled || !personal) throw new AppError(503, 'Chưa bật khóa AI cá nhân.');
     next();
   }];
-  const keyInput = z.strictObject({ apiKey: z.string().trim().min(20).max(256).regex(/^[A-Za-z0-9_.-]+$/) });
+  const keyInput = z.strictObject({ provider: z.enum(['gemini','openai']), apiKey: z.string().trim().min(20).max(256).regex(/^[A-Za-z0-9_.-]+$/) });
   router.put('/ai/credential', ...keyAccess, async (req, res) => {
     const parsed = keyInput.safeParse(req.body);
-    if (!parsed.success) throw invalid('Kiểm tra lại khóa AI.');
-    res.json({ data: await saveKey(req.user.usercode, parsed.data.apiKey, ai.encryptionKey) });
+    if (!parsed.success || !validKey(parsed.data.provider, parsed.data.apiKey)) throw invalid('Kiểm tra lại nhà cung cấp và định dạng khóa AI.');
+    res.json({ data: await saveKey(req.user.usercode, parsed.data.apiKey, ai.encryptionKey, parsed.data.provider, ai.keyVersion) });
   });
   router.delete('/ai/credential', ...keyAccess, async (req, res) => {
     res.json({ data: await deleteKey(req.user.usercode) });
@@ -90,21 +98,23 @@ export function aiRoutes(options = {}) {
     if (!ai.enabled) throw new AppError(503, 'Trợ lý đang tắt. Bạn có thể nhập tay.');
     const parsed = input.safeParse(req.body);
     if (!parsed.success) throw invalid('Kiểm tra thông tin bản nháp và tin nhắn từ 1 đến 1.000 ký tự.');
-    const { text, context } = parsed.data;
+    const text = parsed.data.text.normalize('NFC');
+    const context = parsed.data.context ?? {};
+    req.historyIgnored = parsed.data.history !== undefined;
     // Older clients wrap the draft in {fields, pending, goodsPrice}. Only the
     // current form and the last question are needed. Never forward chat history.
     if (context?.fields) {
       const fields = contextSchema.strip().safeParse(context.fields);
       if (!fields.success) throw invalid('Kiểm tra lại giá trị các ô trong bản nháp.');
-      req.body = { text, context: fields.data, turn: { pending: context.pending, goodsPrice: context.goodsPrice } };
-    } else req.body = { text, context };
+      req.body = { text, context: fields.data, turn: { pending: context.pending, goodsPrice: context.goodsPrice, retryField: context.retryField } };
+    } else req.body = { text, context:contextSchema.strip().parse(context) };
     next();
-  }, ...draftLimits(ai), async (req, res) => {
-    const saved = personal ? await loadKey(req.user.usercode, ai.encryptionKey) : null;
-    await ensureServerQuota();
-    const reader = readShipment || ai.readShipment || createShipmentReader({
-      ai: { ...ai, apiKey: saved.apiKey, provider: saved.provider },
-      quotaGuard: quotaFor(saved.scope),
+  }, draftLimits(ai), async (req, res) => {
+    const saved = personal ? await getKey(req.user) : null;
+    const quota = quotaFor(saved?.scope ?? ai.provider, req.user);
+    const reader = ai.readShipment || createShipmentReader({
+      ai: saved ? { ...ai, apiKey: saved.apiKey, provider: saved.provider } : ai,
+      quotaGuard: quota,
     });
     const disconnect = new AbortController();
     const deadline = AbortSignal.timeout(ai.timeoutMs);
@@ -120,20 +130,24 @@ export function aiRoutes(options = {}) {
     try {
       const extract = async () => {
         try {
+          await ensureServerQuota();
           const result = ai.provider !== 'fake' && ai.readShipment
-            ? await guardedRead(read, saved?.scope ?? ai.provider) : await read();
+            ? await quota.run(read) : await read();
           return buildDraft(result);
         } catch (err) {
-          if (signal.aborted || !isNetworkFailure(err)) throw err;
-          return buildDraft(await readWithRules(req.body.text));
+          if (disconnect.signal.aborted || ai.provider === 'fake' ||
+              !(isNetworkFailure(err) || (ai.fallbackOnServerError && (deadline.aborted || temporaryFailure(err))))) throw err;
+          const fallback = await buildDraft(await readWithRules(req.body.text));
+          if (fallback.status === 'UNSUPPORTED') throw err;
+          return fallback;
         }
       };
-      const data = req.body.context
-        ? await conversationDraft(db, req.body, extract, ai.provider === 'fake')
-        : await extract();
+      const data = await conversationDraft(db, req.body, extract, ai.provider === 'fake');
+      if (req.historyIgnored) data.issues.push({field:null,code:'HISTORY_IGNORED',message:'Lịch sử cũ không được dùng để điền đơn.'});
       if (req.body.turn && data.status === 'DRAFT') data.context = { fields: data.fields, ...data.turn };
       if (!res.destroyed) res.json({ data });
     } catch (err) {
+      if (err instanceof AppError) throw err;
       if (!res.destroyed) res.json({ data: draftError(err, res, deadline.aborted) });
     } finally {
       res.off('close', cancel);
